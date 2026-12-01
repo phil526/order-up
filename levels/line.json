@@ -1,0 +1,77 @@
+{
+  "id": "line",
+  "name": "The Sub Line",
+  "blurb": "A proper sub counter: rolls and fillings in tubs along the front, so customers watch their sub being made. Chop on the island, toast at the back, hand it over at the till.",
+  "grid": [
+    "#OO#####WD#P##",
+    "#............#",
+    "#............Z",
+    "#...X####X...#",
+    "#............#",
+    "#............#",
+    "V............#",
+    "#RLTCHK##SSS##"
+  ],
+  "legend": {
+    "#": "counter",
+    ".": "floor",
+    "R": "crate:roll",
+    "L": "crate:lettuce",
+    "T": "crate:tomato",
+    "C": "crate:cheese",
+    "H": "crate:ham",
+    "K": "crate:chicken",
+    "X": "board",
+    "O": "oven",
+    "W": "sink",
+    "D": "rack",
+    "P": "return",
+    "Z": "bin",
+    "S": "serve",
+    "V": "door"
+  },
+  "plates": [
+    [
+      5,
+      3
+    ],
+    [
+      6,
+      3
+    ],
+    [
+      7,
+      3
+    ],
+    [
+      8,
+      3
+    ]
+  ],
+  "extinguisher": [
+    13,
+    4
+  ],
+  "spawns": [
+    [
+      2,
+      2
+    ],
+    [
+      11,
+      2
+    ],
+    [
+      2,
+      5
+    ],
+    [
+      11,
+      5
+    ]
+  ],
+  "extraOven": [
+    3,
+    0
+  ]
+}

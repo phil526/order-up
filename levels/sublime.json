@@ -1,0 +1,78 @@
+{
+  "id": "sublime",
+  "name": "Sub-Lime Sandwich Co.",
+  "grid": [
+    "#RLTCHK#OO#WD#",
+    "#............#",
+    "X............P",
+    "#....####....#",
+    "X....####....#",
+    "#............Z",
+    "V............#",
+    "####SSSS##&###"
+  ],
+  "legend": {
+    "#": "counter",
+    ".": "floor",
+    "R": "crate:roll",
+    "L": "crate:lettuce",
+    "T": "crate:tomato",
+    "C": "crate:cheese",
+    "H": "crate:ham",
+    "K": "crate:chicken",
+    "X": "board",
+    "O": "oven",
+    "W": "sink",
+    "D": "rack",
+    "P": "return",
+    "Z": "bin",
+    "S": "serve",
+    "V": "door",
+    "&": "serve:pickup"
+  },
+  "plates": [
+    [
+      5,
+      3
+    ],
+    [
+      6,
+      3
+    ],
+    [
+      7,
+      3
+    ],
+    [
+      8,
+      3
+    ]
+  ],
+  "extinguisher": [
+    13,
+    4
+  ],
+  "spawns": [
+    [
+      3,
+      2
+    ],
+    [
+      10,
+      2
+    ],
+    [
+      3,
+      5
+    ],
+    [
+      10,
+      5
+    ]
+  ],
+  "extraOven": [
+    10,
+    0
+  ],
+  "blurb": "The original: fillings in crates along the back wall, a big island in the middle, four tills at the front."
+}

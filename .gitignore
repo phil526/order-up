@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+dist/
+shots/
+assets/blender/
+art/gen3d_alt/
+art/turn/out/
+*.blend
+*.blend1
+__pycache__/

@@ -1,0 +1,77 @@
+{
+  "id": "twin",
+  "name": "Double Counter",
+  "blurb": "Two lines that mirror each other, made for two cooks: salad, rolls and a board each side, shared toasters and meats in the middle, two tills.",
+  "grid": [
+    "#RLTX#OO#XTLR#",
+    "#............#",
+    "#.....##.....P",
+    "H.....##.....W",
+    "C............D",
+    "K............Z",
+    "V............#",
+    "##SS######SS##"
+  ],
+  "legend": {
+    "#": "counter",
+    ".": "floor",
+    "R": "crate:roll",
+    "L": "crate:lettuce",
+    "T": "crate:tomato",
+    "C": "crate:cheese",
+    "H": "crate:ham",
+    "K": "crate:chicken",
+    "X": "board",
+    "O": "oven",
+    "W": "sink",
+    "D": "rack",
+    "P": "return",
+    "Z": "bin",
+    "S": "serve",
+    "V": "door"
+  },
+  "plates": [
+    [
+      6,
+      2
+    ],
+    [
+      7,
+      2
+    ],
+    [
+      6,
+      3
+    ],
+    [
+      7,
+      3
+    ]
+  ],
+  "extinguisher": [
+    0,
+    1
+  ],
+  "spawns": [
+    [
+      3,
+      2
+    ],
+    [
+      10,
+      2
+    ],
+    [
+      3,
+      5
+    ],
+    [
+      10,
+      5
+    ]
+  ],
+  "extraOven": [
+    5,
+    0
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "hen",
+  "name": "Henrietta's",
+  "blurb": "A farmhouse kitchen: flour trays on the left for breading, three fryers on the back wall, the biscuit oven by the sink.",
+  "grid": [
+    "#KAUQ#FFF#OWD#",
+    "N............#",
+    "N............P",
+    "#....####....#",
+    "X....####....#",
+    "X............Z",
+    "V............#",
+    "#G##SSSS##&###"
+  ],
+  "legend": {
+    "#": "counter", ".": "floor",
+    "K": "crate:drumstick", "A": "crate:wings", "U": "crate:potato", "Q": "crate:cabbage", "G": "crate:dough",
+    "N": "board:flour", "X": "board", "F": "oven:fryer", "O": "oven",
+    "W": "sink", "D": "rack", "P": "return", "Z": "bin", "S": "serve", "V": "door",
+    "&": "serve:pickup"
+  },
+  "plates": [[5, 3], [6, 3], [7, 3], [8, 3]],
+  "extinguisher": [13, 4],
+  "spawns": [[3, 2], [10, 2], [3, 5], [10, 5]],
+  "extraOven": [9, 0],
+  "extraVariant": "fryer"
+}
