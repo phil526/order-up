@@ -1,0 +1,23 @@
+// Where the game is running, for the few things that differ by device.
+
+/**
+ * The Edge browser on an Xbox console (add ?xbox to the address to try the console layout on a PC).
+ * On the console the controller is a mouse pointer until the player holds the Menu button and
+ * chooses "Use game controls"; only then does the page see the sticks and buttons.
+ */
+export const XBOX = /Xbox/i.test(navigator.userAgent) || new URLSearchParams(location.search).has('xbox');
+
+/**
+ * Asks the console's browser to leave the controller to the game, and keeps its B button ("back")
+ * from leaving the page. Both are requests the browser may ignore: the notice in main.ts covers that.
+ */
+export function claimController() {
+  if (!XBOX) return;
+  // Microsoft's opt-out from the controller acting as a mouse pointer (older Edge; newer ones may ignore it)
+  try { (navigator as any).gamepadInputEmulation = 'gamepad'; } catch { /* not supported */ }
+  // "Back" then lands on a spare copy of this page's own history entry and the game stays up
+  try {
+    history.pushState({ orderup: 1 }, '');
+    window.addEventListener('popstate', () => { try { history.pushState({ orderup: 1 }, ''); } catch { /* ignore */ } });
+  } catch { /* history is not available inside some frames */ }
+}

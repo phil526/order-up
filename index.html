@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d2b22">
+<title>ORDER UP!</title>
+<!-- Shown while the game (one large file) is still arriving, so a slow connection sees this and not a white page. -->
+<style>
+html, body { margin: 0; height: 100%; background: #1d2b22; }
+.boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; text-align: center; color: #fff9e6; font-family: "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; font-weight: 900; }
+.boot b { font-size: clamp(38px, 9vw, 120px); line-height: 1; color: #ffd23a; text-shadow: 0 .06em 0 #e8791e, 0 .12em 0 #2b3a2f; }
+.boot span { font-size: clamp(13px, 2.2vw, 30px); letter-spacing: .1em; color: #a6e34a; animation: boot 1.2s steps(2) infinite; }
+.boot small { font-size: clamp(10px, 1.3vw, 18px); letter-spacing: .06em; opacity: .75; font-weight: 700; }
+@keyframes boot { 50% { opacity: .35; } }
+</style>
+</head>
+<body>
+<div id="app"><div class="boot"><b>ORDER UP!</b><span>HEATING THE OVENS</span><small>LOADING THE KITCHEN</small></div></div>
+<script>
+// Until the game is up, anything that stops it starting is written on the loading page, where a
+// console or tablet player can read it out or photograph it (they have no developer tools).
+(function () {
+  var say = function (text) {
+    var boot = document.querySelector('.boot'); if (!boot) return;
+    var line = document.createElement('small'); line.textContent = text; boot.appendChild(line);
+  };
+  window.addEventListener('error', function (e) { say('COULD NOT START: ' + (e.message || 'a file did not load') + (e.lineno ? ' (line ' + e.lineno + ')' : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { say('COULD NOT START: ' + (e.reason && e.reason.message || e.reason)); });
+  setTimeout(function () { say('STILL LOADING: THE GAME IS ONE LARGE FILE'); }, 20000);
+})();
+</script>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

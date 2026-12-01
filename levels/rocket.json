@@ -1,0 +1,28 @@
+{
+  "id": "rocket",
+  "name": "Rocket Burger",
+  "blurb": "A retro space diner: grills and fryers on the back wall, the shake machine in the corner, a drive-thru hatch on the right for the cars.",
+  "grid": [
+    "#BYCLT#GGFF#M#",
+    "#............W",
+    "X............D",
+    "#....####....#",
+    "X....####....P",
+    "U............E",
+    "V............Z",
+    "#Q##SSSS##&###"
+  ],
+  "legend": {
+    "#": "counter", ".": "floor",
+    "B": "crate:bun", "Y": "crate:patty", "C": "crate:cheese", "L": "crate:lettuce", "T": "crate:tomato",
+    "U": "crate:potato", "Q": "crate:cup",
+    "X": "board", "G": "oven:grill", "F": "oven:fryer", "M": "oven:shake",
+    "W": "sink", "D": "rack", "P": "return", "Z": "bin", "S": "serve", "E": "serve:hatch", "V": "door",
+    "&": "serve:pickup"
+  },
+  "plates": [[5, 3], [6, 3], [7, 3], [8, 3]],
+  "extinguisher": [13, 3],
+  "spawns": [[3, 2], [10, 2], [3, 5], [10, 5]],
+  "extraOven": [6, 0],
+  "extraVariant": "grill"
+}

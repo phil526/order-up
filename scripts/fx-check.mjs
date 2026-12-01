@@ -1,0 +1,22 @@
+// Screenshots of a kitchen fire, the TIP x4 gold shower and flying coins.
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'url';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const out = process.argv[2] || 'shots';
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+await page.goto(pathToFileURL(process.cwd() + '/dist/index.html').href);
+await page.waitForFunction(() => window.__ou && window.__ou.mode === 'title', null, { timeout: 60000 });
+await page.evaluate(() => { window.__ou.botShift(1, 1); window.__ou.fast(3.3); window.__ou.fast(30); });
+await page.evaluate(() => { const g = window.__ou.game; for (const [c, r] of [[7, 0], [8, 0], [6, 0]]) { const t = g.tile(c, r); t.fire = 1; } });
+await page.waitForTimeout(6000);
+await page.screenshot({ path: `${out}/fx_1_fire.png` });
+await page.evaluate(() => { const g = window.__ou.game; for (const t of g.tiles) { if (t.fire > 0) { t.fire = 0; g.emit({ e: 'out', x: t.x, z: t.z }); } } });
+await page.evaluate(() => { const g = window.__ou.game; g.emit({ e: 'serve', x: -1, z: 3.5, coins: 40, tip: 20, combo: 4, ticket: 99 }); g.coins += 40; });
+await page.waitForTimeout(1200);
+await page.screenshot({ path: `${out}/fx_2_shower.png` });
+console.log(errors.join('\n') || 'no errors');
+await browser.close();
