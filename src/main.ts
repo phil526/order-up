@@ -7,6 +7,7 @@ import { Input, type Device } from './input';
 import { GameAudio } from './audio/audio';
 import { Game, type GameEvent, type PlayerInput } from './sim';
 import { Bot, Helper } from './bot';
+import { MouseDriver } from './mouse';
 import { View, FRIENDS, PLAYER_COLORS, samLook, type Look } from './render/view';
 import { CHALLENGES, KEY_ICON, KINDS, ingIcon, RECIPES, REGULARS, SHIFTS, UPGRADES, GW, challengeText, LAYOUTS, LEVEL, setLayout, parseTile, JOB, RESTAURANTS, setRestaurant, type Restaurant } from './level';
 
@@ -104,13 +105,19 @@ let devShift = 0;
 
 function looks(): Look[] { return [samLook(save.gender), ...FRIENDS]; }
 
+/** solo with no helper chef (chosen on the "How are you cooking?" screen) */
+let alone = false;
+const mouse = new MouseDriver();
 function newKitchen(shift: number, n: number, isDemo: boolean) {
-  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts });
+  const solo = !isDemo && alone && n === 1;
+  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts, alone: solo });
+  app.classList.toggle('alone', solo);
+  mouse.clear(); view.hover = null;
   demo = isDemo;
   view.build(game);
   const L = looks();
   game.chefs.forEach((_, i) => view.setLook(i, L[i % L.length]));
-  if (n === 1) { const helper = new Helper(); game.helper = (g, ch, dt) => helper.thinkFor(g, ch, dt); }
+  if (n === 1 && !solo) { const helper = new Helper(); game.helper = (g, ch, dt) => helper.thinkFor(g, ch, dt); }
   if (isDemo) { game.started = true; demoBot = new Bot(0); }
   view.camMode = 'fit';
   buildHud();
@@ -188,14 +195,16 @@ function showHowPlay(sel = 0) {
   const dev = input.touchDevice && !input.pads().length ? 'touch' : input.lastDevice === 'kb1' || input.lastDevice === 'kb2' ? 'kb' : input.lastDevice;
   setScreen(`<div class="panel"><h2>How are you cooking?</h2>
     <div class="cards">
-      <div class="card" data-i="0"><div class="n">SOLO</div><h3>Just me</h3><p>You and a helper chef. The helper preps, watches the oven, washes up and puts out fires. Shout HELP! when you need something.</p></div>
-      <div class="card" data-i="1"><div class="n">CO-OP</div><h3>With friends</h3><p>2 to 4 cooks on one screen: controllers, or two on one keyboard. More cooks, more customers!</p></div>
+      <div class="card" data-i="0"><div class="n">SOLO + HELPER</div><h3>Me and a helper</h3><p>You and a helper chef. The helper preps, watches the oven, washes up and puts out fires. Shout HELP! when you need something.</p></div>
+      <div class="card" data-i="1"><div class="n">SOLO</div><h3>Just me</h3><p>No helper: you run the whole kitchen on your own. Orders come in a little slower.</p></div>
+      <div class="card" data-i="2"><div class="n">CO-OP</div><h3>With friends</h3><p>2 to 4 cooks on one screen: controllers, or two on one keyboard. More cooks, more customers!</p></div>
     </div>
-    <button class="btn" data-i="2" style="margin:8px auto 0">Back</button></div>`);
+    <button class="btn" data-i="3" style="margin:8px auto 0">Back</button></div>`);
   bindMenu(sel);
-  item(0, () => { players = [dev]; showShifts(); });
-  item(1, () => showJoin(null, true));
-  item(2, () => showMenu());
+  item(0, () => { alone = false; players = [dev]; showShifts(); });
+  item(1, () => { alone = true; players = [dev]; showShifts(); });
+  item(2, () => { alone = false; showJoin(null, true); });
+  item(3, () => showMenu());
   paintSel();
   backAct = () => showMenu();
 }
@@ -271,7 +280,7 @@ function keysFor(dev: Device): [string, string][] {
   if (dev === 'touch') return [['Left thumb', 'walk (keep going to sprint)'], ['Green button', 'tap: pick up, put down, serve'], ['Hold it', 'chop, wash plates, spray'], ['Orange button', 'dash: a quick burst of speed'], ['Blue HELP!', 'your helper chef cooks with you for a bit'], ['Tap the other chef', 'swap (playing alone)'], ['Tap the clock', 'pause']];
   if (dev.startsWith('pad')) return [['Left stick', 'walk (keep going to sprint)'], ['A', 'tap: pick up, put down, serve'], ['Hold A', 'chop, wash plates, spray'], ['B or LT', 'dash'], ['LB', 'HELP! (playing alone)'], ['Y or RB', 'swap chef (playing alone)'], ['Menu', 'pause']];
   if (dev === 'kb2') return [['Arrows', 'walk (keep going to sprint)'], ['Enter', 'tap: pick up, put down, serve'], ['Hold Enter', 'chop, wash plates, spray'], ['Right Shift or L', 'dash'], [';', 'HELP! (playing alone)'], [',', 'swap chef'], ['Esc', 'pause']];
-  return [['WASD', 'walk (keep going to sprint)'], ['Space', 'tap: pick up, put down, serve'], ['Hold Space', 'chop, wash plates, spray'], ['Shift', 'dash'], ['H', 'HELP! (playing alone)'], ['Q', 'swap chef (playing alone)'], ['Esc', 'pause']];
+  return [['WASD', 'walk (keep going to sprint)'], ['Space', 'tap: pick up, put down, serve'], ['Hold Space', 'chop, wash plates, spray'], ['Shift', 'dash'], ['Mouse', 'click to walk there or use a station, right-click to dash'], ['H', 'HELP! (playing alone)'], ['Q', 'swap chef (playing alone)'], ['Esc', 'pause']];
 }
 
 function showHowTo() {
@@ -707,6 +716,41 @@ function updateHud() {
   if (word !== actWord) { actWord = word; actLabel.textContent = word || '·'; actBtn.classList.toggle('idle', !word); }
 }
 
+// ------------------------------------------------------------------ mouse (PC)
+// Player 1 on a keyboard can also play with the mouse: click a station to go and use it (boards, the sink and
+// fires keep going until done), click the floor to walk there, right-click to dash, middle-click to swap chefs.
+const mouseOn = () => !XBOX && mode === 'play' && !demo && !botPlayers.length && (players[0] ?? '').startsWith('kb');
+function withMouse(kb: PlayerInput, dt: number): PlayerInput {
+  if (!mouseOn()) return kb;
+  // the keyboard always wins: any key cancels where the mouse was taking the chef
+  if (kb.mx || kb.mz || kb.act || kb.grab || kb.use) { mouse.clear(); return kb; }
+  const ch = game.chefs.find(c => c.player === 0);
+  if (!ch) return kb;
+  const m = mouse.drive(game, ch, dt);
+  if (!m) return kb;
+  return { ...m, dash: m.dash || kb.dash, swap: m.swap || kb.swap, help: kb.help };
+}
+const overGame = (e: PointerEvent) => {
+  const el = e.target as HTMLElement | null;
+  return !!el && (el === canvas || (!!el.closest('#touch') && !el.closest('[data-btn]')));
+};
+window.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || !mouseOn() || !overGame(e)) return;
+  const hit = view.pick(e.clientX, e.clientY, game);
+  if (e.button === 0) { mouse.down = true; if (hit) mouse.click(game, hit); }
+  else if (e.button === 2) { if (hit) mouse.dash(hit.x, hit.z); }
+  else if (e.button === 1) { mouse.swapChef(); e.preventDefault(); }
+});
+window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false; });
+window.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  if (!mouseOn() || !overGame(e)) { if (view.hover) { view.hover = null; canvas.style.cursor = ''; } return; }
+  const hit = view.pick(e.clientX, e.clientY, game);
+  view.hover = hit?.tile ?? null;
+  canvas.style.cursor = hit ? 'pointer' : '';
+});
+canvas.addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
+
 // ------------------------------------------------------------------ events
 const SFX: Partial<Record<GameEvent['e'], string>> = {
   pick: 'pick', place: 'place', chop: 'chop', chopped: 'chopped', ding: 'ding', warn: 'warn', burnt: 'burnt', fire: 'fire', out: 'out',
@@ -795,6 +839,7 @@ function stepFrame(dt: number, draw = true) {
     if (game.over) newKitchen(0, 1, true);
   } else if (mode === 'play') {
     inputs = botPlayers.length ? botPlayers.map(b => b.think(game, dt)) : input.poll(players);
+    if (!botPlayers.length && inputs.length) inputs[0] = withMouse(inputs[0], dt);
     game.step(dt, inputs);
     hintT += dt;
     if (game.chefs.some(c => c.action === 'spray')) audio.play('spray');
@@ -830,6 +875,9 @@ window.addEventListener('resize', resize);
 (window as any).__ou = {
   get mode() { return mode; }, get game() { return game; }, view, input, audio, save,
   /** start a shift played by n bots (no people) */
+  /** start a shift for one person on the keyboard (and mouse); alone: no helper chef */
+  soloShift(i: number, noHelper = false) { botPlayers = []; players = ['kb']; alone = noHelper; startShift(i); countdown(); },
+  mouse,
   botShift(i: number, n = 1) { botPlayers = []; players = []; for (let k = 0; k < n; k++) { botPlayers.push(new Bot(k)); players.push('kb'); } startShift(i); countdown(); },
   showResults, showShifts, showMenu, pause,
   /** run the game faster than real time (bots only) */

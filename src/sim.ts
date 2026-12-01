@@ -67,7 +67,8 @@ export interface Ticket { id: number; recipe: Recipe; left: number; total: numbe
   rider?: boolean }
 
 /** What the player brings to a shift: shop upgrades and how much each regular likes the place (0-5 hearts). */
-export interface GameOpts { upgrades?: string[]; hearts?: number[] }
+/** alone: one cook and no helper chef in the kitchen (orders come a little slower to make up for it) */
+export interface GameOpts { upgrades?: string[]; hearts?: number[]; alone?: boolean }
 
 export type GameEvent =
   | { e: 'pick'; x: number; z: number } | { e: 'place'; x: number; z: number } | { e: 'chop'; x: number; z: number }
@@ -166,7 +167,8 @@ export class Game {
     for (const [c, r] of LEVEL.plates) this.tile(c, r)!.item = { t: 'plate', items: [] };
     const [ec, er] = LEVEL.extinguisher;
     this.tile(ec, er)!.item = { t: 'ext' };
-    const chefs = Math.max(2, players);
+    const chefs = opts.alone ? players : Math.max(2, players);
+    if (opts.alone && players === 1) this.every *= 1.2;
     for (let i = 0; i < chefs; i++) {
       const [c, r] = LEVEL.spawns[i % LEVEL.spawns.length];
       this.chefs.push({ id: i, x: tileX(c), z: tileZ(r), vx: 0, vz: 0, face: 0, hold: null, dash: 0, dashCool: 0, action: 'none', walk: 0, speed: 0, bump: 0, player: i < players ? i : -1, look: 0, actPrev: true, runT: 0, sprint: false, lastDir: 0 });
@@ -297,10 +299,12 @@ export class Game {
     // swapping in solo play
     if (this.players === 1 && inputs[0]?.swap) {
       const cur = this.chefs.find(c => c.player === 0)!;
-      const other = this.chefs.find(c => c !== cur)!;
-      cur.player = -1; other.player = 0;
-      other.actPrev = true; cur.runT = 0; cur.sprint = false;
-      this.emit({ e: 'swap', chef: other.id });
+      const other = this.chefs.find(c => c !== cur);
+      if (other) {
+        cur.player = -1; other.player = 0;
+        other.actPrev = true; cur.runT = 0; cur.sprint = false;
+        this.emit({ e: 'swap', chef: other.id });
+      }
     }
     this.stepStations(dt);
     this.stepDeliveries(dt);

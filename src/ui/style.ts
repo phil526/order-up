@@ -133,6 +133,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
 /* ---------------------------------------------------------------- touch */
 #touch { display: none; }
+#app.alone #touch [data-btn="help"] { display: none !important; }
 #app.touchui #touch.play { display: block; }
 #touch > * { pointer-events: auto; position: absolute; }
 #touch .zone { left: 0; top: 110px; bottom: 0; width: 50%; background: transparent; }
