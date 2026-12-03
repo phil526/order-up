@@ -8,3 +8,4 @@ art/turn/out/
 *.blend
 *.blend1
 __pycache__/
+.cache/
