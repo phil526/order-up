@@ -3,6 +3,8 @@
 // never fetched: a published page is not allowed to fetch data: URLs.
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+// The models are packed with meshoptimizer (scripts/pack-models.sh); this unpacks them.
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function decode(dataUrl: string): ArrayBuffer {
@@ -15,7 +17,7 @@ function decode(dataUrl: string): ArrayBuffer {
 const cache = new Map<string, Promise<GLTF>>();
 export function loadGLB(dataUrl: string): Promise<GLTF> {
   let p = cache.get(dataUrl);
-  if (!p) cache.set(dataUrl, p = new GLTFLoader().parseAsync(decode(dataUrl), ''));
+  if (!p) cache.set(dataUrl, p = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(decode(dataUrl), ''));
   return p;
 }
 

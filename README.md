@@ -16,3 +16,5 @@ cp dist/index.html docs/index.html
 ```
 
 The art pipeline uses Blender from `.venv` (`tools/blender/*.py`) and helpers in `tools/art/`.
+
+The game loads the **packed** models in `assets/models/packed/` (about 60% smaller: meshoptimizer geometry compression and WebP pictures). After Blender writes a model to `assets/models/`, run `scripts/pack-models.sh assets/models assets/models/packed` so the game picks it up.

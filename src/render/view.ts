@@ -2,16 +2,16 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadGLB } from './glb';
-import kitchenUrl from '../../assets/models/kitchen_sublime.glb';
-import foodUrl from '../../assets/models/food.glb';
-import chefUrl from '../../assets/models/chef3d.glb';
+import kitchenUrl from '../../assets/models/packed/kitchen_sublime.glb';
+import foodUrl from '../../assets/models/packed/food.glb';
+import chefUrl from '../../assets/models/packed/chef3d.glb';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import custUrl from '../../assets/models/customers.glb';
+import custUrl from '../../assets/models/packed/customers.glb';
 // the first, blockier customers: only used for anyone not yet rebuilt from a ChatGPT turnaround
-import streetUrl from '../../assets/models/street.glb';
-import deliveryUrl from '../../assets/models/delivery.glb';
-import storesUrl from '../../assets/models/stores.glb';
-import shopUrl from '../../assets/models/shop.glb';
+import streetUrl from '../../assets/models/packed/street.glb';
+import deliveryUrl from '../../assets/models/packed/delivery.glb';
+import storesUrl from '../../assets/models/packed/stores.glb';
+import shopUrl from '../../assets/models/packed/shop.glb';
 // soft shadows baked per kitchen layout (tools/blender/bake.py --level <id>)
 const AO = import.meta.glob('../assets/bake/*/*.png', { eager: true, import: 'default' }) as Record<string, string>;
 const aoUrl = (level: string, side: string) => AO[`../assets/bake/${level}/ao_${side}.png`] ?? AO[`../assets/bake/sublime/ao_${side}.png`];
