@@ -139,6 +139,24 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #touch .zone { left: 0; top: 110px; bottom: 0; width: 50%; background: transparent; }
 #touch .stick { pointer-events: none !important; transition: opacity .2s; opacity: .55; left: max(22px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 140px; height: 140px; border-radius: 50%; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.4); display: grid; place-items: center; }
 #touch .stick.on { opacity: .9; }
+/* the see-through D-pad (Touch controls: D-pad) */
+#touch .dpad { display: none; pointer-events: none !important; left: max(26px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 168px; height: 168px; opacity: .85; filter: drop-shadow(0 0 2px rgba(0,0,0,.55)) drop-shadow(0 3px 3px rgba(0,0,0,.3)); }
+#touch.usepad .dpad { display: block; }
+#touch.usepad .stick { display: none; }
+#touch .dpad i, #touch .dpad b { position: absolute; box-sizing: border-box; background: rgba(20,30,40,.22); border: 3px solid rgba(255,255,255,.7); transition: background .08s; }
+#touch .dpad i.u, #touch .dpad i.d { left: 56px; width: 56px; height: 56px; }
+#touch .dpad i.l, #touch .dpad i.r { top: 56px; height: 56px; width: 56px; }
+#touch .dpad i.u { top: 0; border-bottom: 0; border-radius: 12px 12px 0 0; }
+#touch .dpad i.d { bottom: 0; border-top: 0; border-radius: 0 0 12px 12px; }
+#touch .dpad i.l { left: 0; border-right: 0; border-radius: 12px 0 0 12px; }
+#touch .dpad i.r { right: 0; border-left: 0; border-radius: 0 12px 12px 0; }
+#touch .dpad b { left: 56px; top: 56px; width: 56px; height: 56px; border: 0; }
+#touch .dpad i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border: 9px solid transparent; transform: translate(-50%, -50%); }
+#touch .dpad i.u::after { border-bottom-color: rgba(255,255,255,.9); margin-top: -5px; }
+#touch .dpad i.d::after { border-top-color: rgba(255,255,255,.9); margin-top: 5px; }
+#touch .dpad i.l::after { border-right-color: rgba(255,255,255,.9); margin-left: -5px; }
+#touch .dpad i.r::after { border-left-color: rgba(255,255,255,.9); margin-left: 5px; }
+#touch .dpad i.on { background: rgba(255,255,255,.62); }
 #touch .knob { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.75); }
 #touch [data-btn] { border-radius: 50%; color: #fff; display: grid; place-items: center; box-sizing: border-box; padding-bottom: 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em; background: var(--bt) center / 100% 100% no-repeat; text-shadow: 0 0 3px #000, 0 2px 0 rgba(0,0,0,.6); filter: drop-shadow(0 5px 4px rgba(0,0,0,.45)); -webkit-tap-highlight-color: transparent; }
 #touch [data-btn].on { background-image: var(--bt-on); padding-bottom: 0; padding-top: 3px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }

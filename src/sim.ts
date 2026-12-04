@@ -92,6 +92,10 @@ const RETURN_DELAY = 6;
 const SPREAD = 7;
 const RIDER_FIRST = 35;    // seconds into a shift before the first delivery rider can turn up
 const RIDER_EVERY = 50;    // then about this often (give or take 15 s), one at a time
+// Gentler start to every job (Philip, 4 Dec 2026: the first shifts were too hard).
+const CALM_UNTIL = 2;      // shifts 1-2: no fires, and a missed order costs nothing
+const WASH_FROM = 2;       // shift 1: plates come back clean, no washing up
+const RIDER_FROM = 3;      // delivery riders from shift 3
 
 export class Game {
   /** which kitchen layout this shift is in (LEVEL.id) */
@@ -244,7 +248,7 @@ export class Game {
     this.nextTicket -= dt;
     if (open.length === 0 && this.nextTicket > 2.5) this.nextTicket = 2.5;
     // delivery riders come on their own clock, one at a time, and never near the end
-    if (this.tiles.some(t => t.variant === 'pickup')) {
+    if (this.shift.n >= RIDER_FROM && this.tiles.some(t => t.variant === 'pickup')) {
       this.nextRider -= dt;
       if (this.nextRider <= 0) {
         this.nextRider = RIDER_EVERY + (this.rng() - 0.5) * 30;
@@ -266,7 +270,8 @@ export class Game {
       }
       if (t.left <= 0) {
         t.state = 'missed'; t.doneAt = this.time;
-        this.missed++; this.coins = Math.max(0, this.coins - 10); this.combo = 0;
+        this.missed++;
+        if (!this.calm) { this.coins = Math.max(0, this.coins - 10); this.combo = 0; }
         if (t.regular >= 0) this.regularLog.push({ r: t.regular, ok: false });
         this.emit({ e: 'missed', ticket: t.id });
       }
@@ -279,6 +284,9 @@ export class Game {
       if (this.returns[i] <= 0) {
         this.returns.splice(i, 1);
         const ret = this.tiles.find(t => t.type === 'return')!;
+        // early on the plates come back washed, straight onto the rack
+        const rack = this.shift.n < WASH_FROM ? this.nearestOfType(ret, 'rack') : null;
+        if (rack) { rack.plates++; this.emit({ e: 'washed', x: rack.x, z: rack.z }); continue; }
         ret.plates++;
         this.emit({ e: 'return', x: ret.x, z: ret.z });
       }
@@ -720,11 +728,13 @@ export class Game {
   }
 
   private ignite(t: Tile) {
-    if (t.fire > 0) return;
+    if (t.fire > 0 || this.calm) return;
     t.fire = 1; t.fireAge = 0; this.fires++;
     this.emit({ e: 'fire', x: t.x, z: t.z });
   }
 
+  /** the first shifts of a job: no fires and no telling-off for a missed order */
+  get calm() { return this.shift.n <= CALM_UNTIL; }
   starsFor(coins = this.coins) { return this.shift.stars.filter(s => coins >= s).length; }
   /** progress 0..1 of the work on a tile, for the little bars */
   progress(t: Tile): number {
