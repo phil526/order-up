@@ -11,7 +11,7 @@ import { MouseDriver } from './mouse';
 import { View, FRIENDS, PLAYER_COLORS, samLook, type Look } from './render/view';
 import { CHALLENGES, KEY_ICON, KINDS, ingIcon, RECIPES, REGULARS, SHIFTS, UPGRADES, GW, challengeText, LAYOUTS, LEVEL, setLayout, parseTile, JOB, RESTAURANTS, setRestaurant, type Restaurant } from './level';
 
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const params = new URLSearchParams(location.search);
 
 // ------------------------------------------------------------------ page
@@ -101,7 +101,7 @@ function offers(): Restaurant[] {
 setRestaurant(save.job);
 
 // ------------------------------------------------------------------ state
-type Mode = 'title' | 'menu' | 'join' | 'shifts' | 'howto' | 'shop' | 'intro' | 'play' | 'pause' | 'results' | 'howplay' | 'dev' | 'devlayout' | 'devwatch' | 'offers';
+type Mode = 'title' | 'menu' | 'levels' | 'join' | 'shifts' | 'howto' | 'shop' | 'intro' | 'play' | 'pause' | 'results' | 'howplay' | 'dev' | 'devlayout' | 'devwatch' | 'offers';
 let mode: Mode = 'title';
 let game: Game;
 let demo = true;                // the attract-mode kitchen behind the menus
@@ -117,6 +117,8 @@ let backAct: (() => void) | null = null;
 let hintT = 0;
 let devPlay = false;          // a shift played from Developer mode: nothing is saved
 let devShift = 0;
+/** a shift picked on the Level select screen: How are you cooking? then goes straight into it (-1: none) */
+let travel = -1;
 
 /** the chefs you can play as: Sam (a young man or woman), Jo, Alex and Priya */
 const CHEFS: Look[] = [samLook('M'), samLook('F'), ...FRIENDS];
@@ -191,39 +193,42 @@ function showTitle() {
 
 function showMenu(sel = 0) {
   mode = 'menu';
+  if (JOB.id !== save.job) switchJob(save.job);   // back from visiting a job on Level select
   setScreen(`<img class="logo mlogo" src="${LOGO_ORDERUP}" alt="ORDER UP!">
     <div class="menu main">
       <button class="btn" data-i="0">Start a shift</button>
-      <button class="btn" data-i="1">${JOB.boss}'s shop <small>${save.jar} coins</small></button>
-      <button class="btn" data-i="2">Chef: ${chefName(myLook())} <small>◀ ▶</small></button>
-      <button class="btn" data-i="3" title="${LEVELS[myLevel()].blurb}">Difficulty: ${LEVELS[myLevel()].name} <small>◀ ▶</small></button>
-      <button class="btn" data-i="4">How to play</button>
-      <div class="pair"><button class="btn" data-i="5">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
-      <button class="btn" data-i="6">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
-      ${input.touchDevice ? `<button class="btn" data-i="7">${moveLabel()} <small>◀ ▶</small></button>` : ''}
-      <button class="btn small" data-i="8">Developer mode</button>
+      <button class="btn" data-i="1">Level select</button>
+      <button class="btn" data-i="2">${JOB.boss}'s shop <small>${save.jar} coins</small></button>
+      <button class="btn" data-i="3">Chef: ${chefName(myLook())} <small>◀ ▶</small></button>
+      <button class="btn" data-i="4" title="${LEVELS[myLevel()].blurb}">Difficulty: ${LEVELS[myLevel()].name} <small>◀ ▶</small></button>
+      <button class="btn" data-i="5">How to play</button>
+      <div class="pair"><button class="btn" data-i="6">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
+      <button class="btn" data-i="7">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
+      ${input.touchDevice ? `<button class="btn" data-i="8">${moveLabel()} <small>◀ ▶</small></button>` : ''}
+      <button class="btn small" data-i="9">Developer mode</button>
     </div>`);
   bindMenu(sel);
   const pick = (d: number) => {
     const i = (CHEFS.indexOf(myLook()) + d + CHEFS.length) % CHEFS.length;
     save.chef = i; save.gender = CHEFS[i].gender; store();
     view.refreshTitle(looks().slice(0, 2));
-    showMenu(2);
-  };
-  const flip = () => pick(1);
-  item(0, () => showHowPlay());
-  item(1, () => showShop(0, () => showMenu(1)));
-  const level = (d: number) => {
-    save.level = LEVEL_IDS[(LEVEL_IDS.indexOf(myLevel()) + d + LEVEL_IDS.length) % LEVEL_IDS.length]; store();
     showMenu(3);
   };
-  item(8, () => showDev());
-  if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(7); }; item(7, tog, { left: tog, right: tog }); }
-  item(2, flip, { left: () => pick(-1), right: () => pick(1) });
-  item(3, () => level(1), { left: () => level(-1), right: () => level(1) });
-  item(4, () => showHowTo());
-  item(5, () => { audio.setMusic(!audio.musicOn); showMenu(5); });
-  item(6, () => { audio.setSfx(!audio.sfxOn); showMenu(6); });
+  const flip = () => pick(1);
+  item(0, () => { travel = -1; showHowPlay(); });
+  item(1, () => showLevels());
+  item(2, () => showShop(0, () => showMenu(2)));
+  const level = (d: number) => {
+    save.level = LEVEL_IDS[(LEVEL_IDS.indexOf(myLevel()) + d + LEVEL_IDS.length) % LEVEL_IDS.length]; store();
+    showMenu(4);
+  };
+  item(9, () => showDev());
+  if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(8); }; item(8, tog, { left: tog, right: tog }); }
+  item(3, flip, { left: () => pick(-1), right: () => pick(1) });
+  item(4, () => level(1), { left: () => level(-1), right: () => level(1) });
+  item(5, () => showHowTo());
+  item(6, () => { audio.setMusic(!audio.musicOn); showMenu(6); });
+  item(7, () => { audio.setSfx(!audio.sfxOn); showMenu(7); });
   paintSel();
   backAct = () => showTitle();
 }
@@ -240,12 +245,41 @@ function showHowPlay(sel = 0) {
     </div>
     <button class="btn" data-i="3" style="margin:8px auto 0">Back</button></div>`);
   bindMenu(sel || (save.helpers ? 0 : 1));
-  item(0, () => { if (!save.helpers) { audio.play('nope'); return; } alone = false; players = [dev]; showShifts(); });
-  item(1, () => { alone = true; players = [dev]; showShifts(); });
+  const go = () => (travel >= 0 ? startShift(travel) : showShifts());
+  const back = () => (travel >= 0 ? showLevels(RESTAURANTS.indexOf(JOB) * 5 + travel) : showMenu());
+  item(0, () => { if (!save.helpers) { audio.play('nope'); return; } alone = false; players = [dev]; go(); });
+  item(1, () => { alone = true; players = [dev]; go(); });
   item(2, () => { alone = false; showJoin(null, true); });
-  item(3, () => showMenu());
+  item(3, back);
   paintSel();
-  backAct = () => showMenu();
+  backAct = back;
+}
+
+// --- level select (Philip 5 Dec 2026: "quickly fast travel to different levels"): every shift of every
+// restaurant, open whatever has been unlocked. Coins, stars and badges still count as normal.
+function showLevels(sel = 0) {
+  mode = 'levels';
+  const rows = RESTAURANTS.map((r, ri) => {
+    const best = save.best[r.id] ?? [];
+    return `<div class="lvrow" style="--accent:${r.ui.accent}"><div class="lvjob"><img src="${ICONS[r.logo]}" alt=""><span>${r.short}</span></div>
+      ${r.shifts.map((s, i) => {
+        const st = s.stars.filter(t => (best[i] ?? 0) >= t).length;
+        return `<button class="btn lv" data-i="${ri * 5 + i}"><small>SHIFT ${s.n}</small><b>${s.name}</b><span class="lvst">${'★'.repeat(st)}<em>${'★'.repeat(3 - st)}</em></span></button>`;
+      }).join('')}</div>`;
+  }).join('');
+  const B = RESTAURANTS.length * 5;
+  setScreen(`<div class="panel levels"><h2>Level select</h2><div class="lvgrid">${rows}</div>
+    <button class="btn" data-i="${B}" style="margin:8px auto 0">Back</button></div>`);
+  bindMenu(sel);
+  RESTAURANTS.forEach((r, ri) => r.shifts.forEach((_, i) => item(ri * 5 + i, () => {
+    // a job not hired yet is only visited: the save stays at the real job
+    if (JOB.id !== r.id) { if (save.jobs.includes(r.id)) switchJob(r.id); else { setRestaurant(r.id); newKitchen(0, 1, true); } }
+    travel = i;
+    showHowPlay();
+  })));
+  item(B, () => showMenu(1));
+  paintSel();
+  backAct = () => showMenu(1);
 }
 
 // --- developer mode: try kitchen layouts before they go in the game
@@ -265,7 +299,7 @@ function leaveDev() {
   devPlay = false;
   setRestaurant(save.job);
   if (!demo || LEVEL.id !== game.layout) newKitchen(0, 1, true);
-  showMenu(8);
+  showMenu(9);
 }
 function showDev(sel = 0) {
   mode = 'dev';
@@ -337,16 +371,16 @@ function showHowTo() {
     <p class="credit" style="font-size:12px;opacity:.75">Sound effects include "Cute &amp; Cozy UI SFX" by Case Portman Audio.</p>
     <button class="btn" data-i="0" style="margin:8px auto 0">Got it</button></div>`);
   bindMenu();
-  item(0, () => showMenu(4));
+  item(0, () => showMenu(5));
   paintSel();
-  backAct = () => showMenu(4);
+  backAct = () => showMenu(5);
 }
 
 // --- Lyle's shop: upgrades bought with the coins in the tip jar
 /** hiring helper chefs: up to 4, each one dearer than the last */
 const MAX_HELPERS = 4;
 const helperCost = () => 80 * ((save.helpers ?? 0) + 1);
-function showShop(sel = 0, back: () => void = () => showMenu(1), note = '') {
+function showShop(sel = 0, back: () => void = () => showMenu(2), note = '') {
   mode = 'shop';
   const H = UPGRADES.length;
   const hired = save.helpers ?? 0, full = hired >= MAX_HELPERS;
@@ -418,7 +452,7 @@ function paintJoin() {
     <div class="slots">${slots}</div>
     <div class="row"><button class="btn" data-i="0">Pick a shift</button><button class="btn" data-i="1">Back</button></div>`);
   bindMenu();
-  item(0, () => showShifts());
+  item(0, () => (travel >= 0 ? startShift(travel) : showShifts()));
   item(1, () => showHowPlay(1));
   paintSel();
   backAct = () => showHowPlay(1);
@@ -426,7 +460,7 @@ function paintJoin() {
 
 // --- picking a shift
 function showShifts(sel = -1) {
-  mode = 'shifts';
+  mode = 'shifts'; travel = -1;
   if (sel < 0) { sel = 0; for (let i = SHIFTS.length - 1; i >= 0; i--) if (unlocked(i)) { sel = i; break; } }
   const cards = SHIFTS.map((s, i) => {
     const lock = !unlocked(i);
@@ -502,7 +536,7 @@ function startShift(i: number) {
   bindMenu();
   item(0, () => countdown());
   paintSel();
-  backAct = () => (devPlay ? (toMenus(), showDevLayout(LAYOUTS.findIndex(l => l.id === LEVEL.id))) : showShifts(i));
+  backAct = () => (devPlay ? (toMenus(), showDevLayout(LAYOUTS.findIndex(l => l.id === LEVEL.id))) : travel >= 0 ? (toMenus(), showLevels(RESTAURANTS.indexOf(JOB) * 5 + i)) : showShifts(i));
   audio.playMusic('menu');
 }
 
@@ -864,10 +898,10 @@ function menuInput() {
   if (mode === 'pause' && m.pause) { backAct?.(); return; }
   if (!menuItems.length) return;
   const horizontal = mode === 'shifts' || mode === 'join' || mode === 'results' || mode === 'shop' || mode === 'dev' || mode === 'howplay' || mode === 'offers';
-  const step = horizontal ? (m.dx || m.dy) : m.dy;
+  const step = mode === 'levels' ? (m.dx || m.dy * 5) : horizontal ? (m.dx || m.dy) : m.dy;
   if (step) {
     const cur = menuItems[menuSel];
-    if (!horizontal && m.dx && (cur?.left || cur?.right)) { /* handled below */ }
+    if (!horizontal && mode !== 'levels' && m.dx && (cur?.left || cur?.right)) { /* handled below */ }
     else {
       let i = menuSel;
       for (let k = 0; k < menuItems.length; k++) { i = (i + step + menuItems.length) % menuItems.length; if (menuItems[i]) break; }
