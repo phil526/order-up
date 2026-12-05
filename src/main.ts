@@ -163,7 +163,7 @@ function showTitle() {
     <div class="tag">Sam's first kitchen job. Ten restaurants. One very long ladder.</div>
     <div class="press" data-press>${input.touchDevice ? 'TAP TO START' : XBOX ? 'PRESS A' : 'PRESS SPACE, ENTER OR A'}</div>
     ${XBOX ? '<div class="note" data-xnote>Controller moving a pointer? Hold the Menu button and choose "Use game controls".</div>' : ''}
-    <div class="note">v${VERSION} · Now working at: ${JOB.name}</div>`, 'title');
+    <div class="note">v${VERSION} · Now working at: ${JOB.name} · UI sounds by Case Portman Audio</div>`, 'title');
   view.setTitle(true, [samLook(save.gender), FRIENDS[0]]);
   screens.querySelector('[data-press]')!.addEventListener('click', () => { audio.play('chime'); showMenu(); });
   screens.querySelector('.screen')!.addEventListener('click', e => { if (mode === 'title' && e.target === e.currentTarget) { audio.play('chime'); showMenu(); } });
@@ -304,6 +304,7 @@ function showHowTo() {
     <p>Finish all five shifts at Sub-Lime and two new places offer you a job: Rocket Burger Drive-Thru (grill, fryer, shake machine, and cars at the hatch) or Henrietta's Fried Chicken (bread the chicken in flour, then fry it).</p>
     <div class="keys">${keysFor(dev).map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>
     <p>Up to four cooks: plug in more controllers, or share a keyboard (WASD and arrows).</p>
+    <p class="credit" style="font-size:12px;opacity:.75">Sound effects include "Cute &amp; Cozy UI SFX" by Case Portman Audio.</p>
     <button class="btn" data-i="0" style="margin:8px auto 0">Got it</button></div>`);
   bindMenu();
   item(0, () => showMenu(3));
@@ -433,7 +434,7 @@ function showOffers(sel = 0) {
     <div class="cards">${cards}</div>
     <div class="row"><button class="btn" data-i="${list.length}">Not yet</button></div>`);
   bindMenu(sel);
-  list.forEach((r, i) => item(i, () => { save.jobs.push(r.id); store(); switchJob(r.id); audio.play('badge'); showShifts(0); }));
+  list.forEach((r, i) => item(i, () => { save.jobs.push(r.id); store(); switchJob(r.id); audio.play('unlock'); showShifts(0); }));
   item(list.length, () => showShifts());
   paintSel();
   backAct = () => showShifts();
@@ -487,9 +488,10 @@ function beginPlay() {
   audio.playMusic('play');
 }
 
-function pause() {
+function pause(quiet = false) {
   if (mode !== 'play') return;
   mode = 'pause';
+  if (!quiet) audio.play('pause');
   touchLayer.classList.remove('play');
   audio.playMusic(null);
   const chall = game.challenges.map((c, k) => { const p = game.challengeProgress(c); const done = game.challengeDone[k]; return `<span class="${done ? 'won' : p.failed ? 'lost' : ''}"><i></i>${challengeText(c)}${!done && p.of > 1 ? ` <small>${Math.min(p.n, p.of)}/${p.of}</small>` : ''}</span>`; }).join('');
@@ -501,7 +503,7 @@ function pause() {
     ${input.touchDevice ? `<button class="btn" data-i="4">${moveLabel()}</button>` : ''}
     <button class="btn" data-i="5">Leave the kitchen</button></div></div>`);
   bindMenu();
-  const resume = () => { screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic('play', game.left <= 30 ? 1.08 : 1); };
+  const resume = () => { audio.play('unpause'); screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic('play', game.left <= 30 ? 1.08 : 1); };
   item(0, resume);
   item(1, () => { hud.classList.remove('on'); startShift(shiftIndex); });
   item(2, () => { audio.setMusic(!audio.musicOn); pauseSel(2); });
@@ -511,8 +513,8 @@ function pause() {
   paintSel();
   backAct = resume;
 }
-function pauseSel(i: number) { mode = 'play'; pause(); menuSel = i; paintSel(); }
-input.onTouchPause = () => { audio.play('chime'); pause(); };
+function pauseSel(i: number) { mode = 'play'; pause(true); menuSel = i; paintSel(); }
+input.onTouchPause = () => pause();
 // playing alone on a touch screen: tap the other chef to swap to them
 window.addEventListener('pointerdown', e => {
   if (mode !== 'play' || demo || players.length !== 1 || e.pointerType === 'mouse') return;
@@ -625,7 +627,7 @@ function buildHud() {
   hudBanner = hud.querySelector('.banner')!;
   hudToast = hud.querySelector('.toast')!;
   // tap or click the clock to pause (there is no separate pause button)
-  hudClock.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') { audio.play('chime'); pause(); } });
+  hudClock.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') pause(); });
   ticketEls.clear();
   pendingCoins = 0; shownCoins = -1; tipBanner = false;
 }
@@ -766,8 +768,8 @@ canvas.addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefa
 const SFX: Partial<Record<GameEvent['e'], string>> = {
   pick: 'pick', place: 'place', chop: 'chop', chopped: 'chopped', ding: 'ding', warn: 'warn', burnt: 'burnt', fire: 'fire', out: 'out',
   serve: 'serve', wrong: 'wrong', order: 'order', missed: 'missed', wash: 'wash', washed: 'washed', dash: 'dash', bin: 'bin', add: 'add',
-  nope: 'nope', help: 'ready', honk: 'van', return: 'ret', swap: 'swap', last30: 'last30', end: 'whistle',
-  perfect: 'perfect', ready: 'ready', vanComing: 'van', delivered: 'dingdong', rider: 'dingdong', riderGone: 'missed', restock: 'restock', empty: 'empty', challenge: 'badge',
+  nope: 'nope', help: 'help', honk: 'van', return: 'ret', swap: 'swap', last30: 'last30', end: 'whistle',
+  perfect: 'perfect', ready: 'ready', vanComing: 'van', delivered: 'dingdong', rider: 'dingdong', riderGone: 'gone', restock: 'restock', empty: 'empty', challenge: 'badge',
 };
 function handleEvents() {
   for (const ev of game.events) {
@@ -795,7 +797,7 @@ function menuInput() {
   const m = input.takeMenu();
   if (m.confirm || m.back || m.dx || m.dy) audio.unlock();
   if (mode === 'play') {
-    if (m.pause || (m.back && m.backBy && !m.backBy.startsWith('pad'))) { audio.play('chime'); pause(); }
+    if (m.pause || (m.back && m.backBy && !m.backBy.startsWith('pad'))) pause();
     return;
   }
   if (mode === 'title') {
@@ -811,7 +813,7 @@ function menuInput() {
     }
   }
   if (mode === 'intro' && introT > 0) { if (m.pause || m.back) { /* no skipping out mid-count */ } return; }
-  if (mode === 'pause' && m.pause) { backAct?.(); audio.play('tick'); return; }
+  if (mode === 'pause' && m.pause) { backAct?.(); return; }
   if (!menuItems.length) return;
   const horizontal = mode === 'shifts' || mode === 'join' || mode === 'results' || mode === 'shop' || mode === 'dev' || mode === 'howplay' || mode === 'offers';
   const step = horizontal ? (m.dx || m.dy) : m.dy;

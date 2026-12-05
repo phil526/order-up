@@ -3,6 +3,7 @@
 // music is a short looping kitchen tune rendered the same way, so it starts instantly on any device.
 import { type Buf, SR, amp, clang, decay, fade, filt, fm, grains, mix, noise, norm, osc, pluck, rng, slide, hump, secs } from './palaxdsp';
 import { CHIME_LEVEL, menuChime, menuTick } from './chimes';
+import { COZY } from './cozy';
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 const done = (x: Buf, peak = 0.8, tail = 0.02) => fade(norm(filt(x, 'hp', 30), peak), 0.001, tail);
@@ -55,6 +56,9 @@ function makeSfx(): Record<string, Buf> {
   S.ready = done(mix([bell(0.35, midi(93), 0.1), 0.8], [bell(0.35, midi(98), 0.12), 0.7, 0.09]), 0.4, 0.1);
   S.badge = done(mix([bell(0.6, midi(84), 0.25), 1], [bell(0.6, midi(88), 0.25), 0.9, 0.1], [bell(0.7, midi(91), 0.3), 0.9, 0.2], [bell(1.0, midi(96), 0.45), 0.9, 0.3]), 0.6, 0.2);
   S.buy = done(mix([coins, 0.8], [bell(0.6, midi(91), 0.25), 0.7, 0.05]), 0.55, 0.1);
+  // stand-ins until the cozy recordings are decoded
+  S.help = S.ready; S.pause = S.chime; S.unpause = S.tick; S.unlock = S.badge;
+  S.gone = S.missed; // a rider riding off keeps the old soft sting (the cozy Failure is for real missed orders)
   S.heart = done(mix([amp(osc(0.12, slide(600, 900, 0.05), 'tri'), pluck(0.004, 0.08)), 1], [amp(osc(0.15, slide(900, 1300, 0.05), 'tri'), pluck(0.004, 0.1)), 0.9, 0.09]), 0.45);
   return S;
 }
@@ -115,7 +119,9 @@ function silentWav(): string {
   return 'data:audio/wav;base64,' + btoa(text);
 }
 
-const LEVEL: Record<string, number> = { tick: CHIME_LEVEL.tick * 2.4, chime: CHIME_LEVEL.chime * 2.4, chop: 0.55, spray: 0.5, wash: 0.5, warn: 0.6 };
+const LEVEL: Record<string, number> = { tick: CHIME_LEVEL.tick * 2.4, chime: CHIME_LEVEL.chime * 2.4, chop: 0.55, spray: 0.5, wash: 0.5, warn: 0.6,
+  // Case Portman's cozy UI sounds (levelled to about -20 dB average when converted)
+  serve: 1, buy: 0.9, missed: 0.75, badge: 0.85, last30: 0.9, wrong: 0.8, swap: 0.8, help: 0.9, pause: 0.85, unpause: 0.85, unlock: 0.9 };
 const GAP: Record<string, number> = { chop: 60, spray: 120, wash: 150, warn: 200, pick: 40, place: 40, add: 40, nope: 120, tick: 30 };
 
 export class GameAudio {
@@ -147,6 +153,13 @@ export class GameAudio {
       this.musicBus = ctx.createGain(); this.musicBus.gain.value = this.musicOn ? 0.55 : 0; this.musicBus.connect(master);
       this.raw = this.raw || makeSfx();
       for (const [k, b] of Object.entries(this.raw)) this.bufs[k] = this.toBuffer(b);
+      // recorded cozy sounds replace their made-up stand-ins as soon as they are decoded
+      for (const [k, url] of Object.entries(COZY)) {
+        const bin = atob(url.slice(url.indexOf(',') + 1)), u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const ok = (ab: AudioBuffer) => { this.bufs[k] = ab; };
+        try { const p = ctx.decodeAudioData(u8.buffer, ok, () => {}); if (p && p.catch) p.catch(() => {}); } catch { /* keep the stand-in */ }
+      }
       try {
         // older iPads keep Web Audio quiet unless an <audio> element is playing
         this.silent = new Audio(silentWav()); this.silent.loop = true; this.silent.volume = 0.01; this.silent.play().catch(() => {});
