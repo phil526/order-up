@@ -35,7 +35,7 @@ const FLOOR_TEX: Record<string, { kitchen: string; shop: string; shopSize: numbe
   hen: { kitchen: texTilesHenUrl, shop: texPlanksUrl, shopSize: 1.5 },
 };
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GD, GW, KEY_ICON, LEVEL, Kind, RECIPES, REGULARS, SHIFTS, tileX, tileZ, ingIcon, jobOf } from '../level';
+import { GD, GW, KEY_ICON, LEVEL, Kind, RECIPES, REGULARS, SHIFTS, tileX, tileZ, toCol, toRow, ingIcon, jobOf } from '../level';
 import type { Chef, Game, GameEvent, Item, Ticket, Tile } from '../sim';
 import { ICONS, LOGO_SUBLIME } from '../ui/icons';
 
@@ -172,6 +172,9 @@ export class View {
   private highlights: THREE.Group[] = [];
   /** gold arrows showing where a delivery box goes */
   private guides: THREE.Group[] = [];
+  /** the station under the mouse pointer (mouse play), shown with a soft white glow */
+  hover: Tile | null = null;
+  private hoverHl: THREE.Group | null = null;
   private world = new THREE.Group();
   private dynamic = new THREE.Group();
   private sun!: THREE.DirectionalLight;
@@ -413,6 +416,7 @@ export class View {
       this.dynamic.add(hl); this.highlights.push(hl);
     }
     for (let i = 0; i < 4; i++) { const g = this.makeGuide(); this.dynamic.add(g); this.guides.push(g); }
+    this.hoverHl = this.makeHighlight('#ffffff'); this.dynamic.add(this.hoverHl); this.hover = null;
   }
 
   private buildMenuBoards(game: Game) {
@@ -1532,6 +1536,15 @@ export class View {
       h.scale.set(s, 1, s);
       ((h.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.75 + Math.sin(t * 6) * 0.2;
     }
+    // the station under the mouse pointer
+    if (this.hoverHl) {
+      const hv = this.hover;
+      this.hoverHl.visible = !!hv && !this.titleOn;
+      if (hv) {
+        this.hoverHl.position.set(hv.x, (hv.type === 'bin' ? 0.68 : hv.type === 'floor' ? 0 : H) + 0.014, hv.z);
+        ((this.hoverHl.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(t * 5) * 0.1;
+      }
+    }
     // delivery boxes: an arrow over a box waiting to be picked up, and over the crate a carried box fills
     {
       const spots: Tile[] = [];
@@ -2284,6 +2297,31 @@ export class View {
     const tile = this.tileAt(x, z); if (!tile) return;
     const fx = Math.sin(tile.rot), fz = Math.cos(tile.rot);
     this.smudge(x + fx * 0.7, z + fz * 0.7, color, n, 0.5);
+  }
+
+  /** What is under the pointer: a station (its worktop or its side), a spot on the kitchen floor, or null outside the kitchen. */
+  pick(cx: number, cy: number, game: Game): { x: number; z: number; tile: Tile | null } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
+    // the station models themselves first (tall crates, ovens and the sink are hit where they are seen)
+    const owner = new Map<THREE.Object3D, Tile>();
+    for (const [t, o] of this.stations) if (t.type !== 'floor') owner.set(o, t);
+    for (const h of ray.intersectObjects([...owner.keys()], true)) {
+      let o: THREE.Object3D | null = h.object;
+      while (o && !owner.has(o)) o = o.parent;
+      const t = o ? owner.get(o)! : null;
+      // (shadow and glow quads can reach over the next tile: only count a hit inside the station's own square)
+      if (t && Math.abs(h.point.x - t.x) < 0.56 && Math.abs(h.point.z - t.z) < 0.56) return { x: h.point.x, z: h.point.z, tile: t };
+    }
+    const at = (y: number) => { const p = new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p); };
+    const top = at(H);
+    if (top) { const t = game.tile(toCol(top.x), toRow(top.z)); if (t && t.type !== 'floor') return { x: top.x, z: top.z, tile: t }; }
+    const f = at(0);
+    if (!f) return null;
+    const t = game.tile(toCol(f.x), toRow(f.z));
+    if (!t) return null;
+    return { x: f.x, z: f.z, tile: t.type === 'floor' ? null : t };
   }
 
   // ------------------------------------------------------------------ camera

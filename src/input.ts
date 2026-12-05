@@ -32,6 +32,22 @@ export class Input {
   /** the device that last did something, for the button hints */
   lastDevice: Device = XBOX ? 'pad0' : 'kb';
   private stickEl!: HTMLElement; private knobEl!: HTMLElement;
+  /** the D-pad touch setting: a fixed see-through pad, 8 ways, instead of the floating stick */
+  private dpad = false; private dpadEl!: HTMLElement;
+  setDpad(on: boolean) { this.dpad = on; this.touchLayer.classList.toggle('usepad', on); this.tStick = null; this.stickEl?.classList.remove('on'); this.paintPad(0, 0); }
+  /** light the arms being pressed */
+  private paintPad(dx: number, dy: number) {
+    if (!this.dpadEl) return;
+    for (const [k, on] of [['u', dy < 0], ['d', dy > 0], ['l', dx < 0], ['r', dx > 0]] as const) this.dpadEl.querySelector('.' + k)!.classList.toggle('on', on);
+  }
+  /** the D-pad's direction for a finger at (x, y): 8 ways, nothing in the middle */
+  private padDir(x: number, y: number): [number, number] {
+    const r = this.dpadEl.getBoundingClientRect();
+    const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+    if (Math.hypot(dx, dy) < r.width * 0.12) return [0, 0];
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+    return [Math.round(Math.cos(a * Math.PI / 4)), Math.round(Math.sin(a * Math.PI / 4))];
+  }
   /** set by main: true while a shift is being played (touch buttons show) */
   onTouchPause: () => void = () => {};
 
@@ -83,10 +99,12 @@ export class Input {
     this.touchDevice = !XBOX && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
     this.stickEl = layer.querySelector('.stick') as HTMLElement;
     this.knobEl = layer.querySelector('.knob') as HTMLElement;
+    this.dpadEl = layer.querySelector('.dpad') as HTMLElement;
     const zone = layer.querySelector('.zone') as HTMLElement;
     const R = 58;
     const place = () => {
       const s = this.tStick; if (!s) return;
+      if (this.dpad) { const [dx, dy] = this.padDir(s.x, s.y); this.paintPad(dx, dy); return; }
       let dx = s.x - s.ox, dy = s.y - s.oy;
       const l = Math.hypot(dx, dy);
       if (l > R) { dx = dx / l * R; dy = dy / l * R; }
@@ -97,6 +115,11 @@ export class Input {
     zone.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && !this.touchDevice) return;
       this.touchDevice = true; this.lastDevice = 'touch';
+      if (this.dpad) {
+        // only a press on or near the pad counts
+        const r = this.dpadEl.getBoundingClientRect();
+        if (Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) > r.width * 0.85) return;
+      }
       if (!this.tStick) { this.tStick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; place(); }
       e.preventDefault();
     });
@@ -104,7 +127,7 @@ export class Input {
     const up = (e: PointerEvent) => {
       const s = this.tStick;
       if (s && s.id === e.pointerId) {
-        this.tStick = null; this.stickEl.classList.remove('on');
+        this.tStick = null; this.stickEl.classList.remove('on'); this.paintPad(0, 0);
         this.stickEl.style.left = ''; this.stickEl.style.top = ''; this.stickEl.style.bottom = ''; this.knobEl.style.transform = '';
       }
     };
@@ -194,7 +217,10 @@ export class Input {
     }
     if (dev === 'touch') {
       const s = this.tStick;
-      if (s) {
+      if (s && this.dpad) {
+        const [dx, dy] = this.padDir(s.x, s.y);
+        if (dx || dy) { const l = Math.hypot(dx, dy); inp.mx = dx / l; inp.mz = dy / l; }
+      } else if (s) {
         const dx = (s.x - s.ox) / 58, dy = (s.y - s.oy) / 58, l = Math.hypot(dx, dy);
         if (l > 0.18) { inp.mx = l > 1 ? dx / l : dx; inp.mz = l > 1 ? dy / l : dy; }
       }

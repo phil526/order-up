@@ -67,7 +67,8 @@ export interface Ticket { id: number; recipe: Recipe; left: number; total: numbe
   rider?: boolean }
 
 /** What the player brings to a shift: shop upgrades and how much each regular likes the place (0-5 hearts). */
-export interface GameOpts { upgrades?: string[]; hearts?: number[] }
+/** alone: one cook and no helper chef in the kitchen (orders come a little slower to make up for it) */
+export interface GameOpts { upgrades?: string[]; hearts?: number[]; alone?: boolean }
 
 export type GameEvent =
   | { e: 'pick'; x: number; z: number } | { e: 'place'; x: number; z: number } | { e: 'chop'; x: number; z: number }
@@ -91,6 +92,10 @@ const RETURN_DELAY = 6;
 const SPREAD = 7;
 const RIDER_FIRST = 35;    // seconds into a shift before the first delivery rider can turn up
 const RIDER_EVERY = 50;    // then about this often (give or take 15 s), one at a time
+// Gentler start to every job (Philip, 4 Dec 2026: the first shifts were too hard).
+const CALM_UNTIL = 2;      // shifts 1-2: no fires, and a missed order costs nothing
+const WASH_FROM = 2;       // shift 1: plates come back clean, no washing up
+const RIDER_FROM = 3;      // delivery riders from shift 3
 
 export class Game {
   /** which kitchen layout this shift is in (LEVEL.id) */
@@ -166,7 +171,8 @@ export class Game {
     for (const [c, r] of LEVEL.plates) this.tile(c, r)!.item = { t: 'plate', items: [] };
     const [ec, er] = LEVEL.extinguisher;
     this.tile(ec, er)!.item = { t: 'ext' };
-    const chefs = Math.max(2, players);
+    const chefs = opts.alone ? players : Math.max(2, players);
+    if (opts.alone && players === 1) this.every *= 1.2;
     for (let i = 0; i < chefs; i++) {
       const [c, r] = LEVEL.spawns[i % LEVEL.spawns.length];
       this.chefs.push({ id: i, x: tileX(c), z: tileZ(r), vx: 0, vz: 0, face: 0, hold: null, dash: 0, dashCool: 0, action: 'none', walk: 0, speed: 0, bump: 0, player: i < players ? i : -1, look: 0, actPrev: true, runT: 0, sprint: false, lastDir: 0 });
@@ -242,7 +248,7 @@ export class Game {
     this.nextTicket -= dt;
     if (open.length === 0 && this.nextTicket > 2.5) this.nextTicket = 2.5;
     // delivery riders come on their own clock, one at a time, and never near the end
-    if (this.tiles.some(t => t.variant === 'pickup')) {
+    if (this.shift.n >= RIDER_FROM && this.tiles.some(t => t.variant === 'pickup')) {
       this.nextRider -= dt;
       if (this.nextRider <= 0) {
         this.nextRider = RIDER_EVERY + (this.rng() - 0.5) * 30;
@@ -264,7 +270,8 @@ export class Game {
       }
       if (t.left <= 0) {
         t.state = 'missed'; t.doneAt = this.time;
-        this.missed++; this.coins = Math.max(0, this.coins - 10); this.combo = 0;
+        this.missed++;
+        if (!this.calm) { this.coins = Math.max(0, this.coins - 10); this.combo = 0; }
         if (t.regular >= 0) this.regularLog.push({ r: t.regular, ok: false });
         this.emit({ e: 'missed', ticket: t.id });
       }
@@ -277,6 +284,9 @@ export class Game {
       if (this.returns[i] <= 0) {
         this.returns.splice(i, 1);
         const ret = this.tiles.find(t => t.type === 'return')!;
+        // early on the plates come back washed, straight onto the rack
+        const rack = this.shift.n < WASH_FROM ? this.nearestOfType(ret, 'rack') : null;
+        if (rack) { rack.plates++; this.emit({ e: 'washed', x: rack.x, z: rack.z }); continue; }
         ret.plates++;
         this.emit({ e: 'return', x: ret.x, z: ret.z });
       }
@@ -297,10 +307,12 @@ export class Game {
     // swapping in solo play
     if (this.players === 1 && inputs[0]?.swap) {
       const cur = this.chefs.find(c => c.player === 0)!;
-      const other = this.chefs.find(c => c !== cur)!;
-      cur.player = -1; other.player = 0;
-      other.actPrev = true; cur.runT = 0; cur.sprint = false;
-      this.emit({ e: 'swap', chef: other.id });
+      const other = this.chefs.find(c => c !== cur);
+      if (other) {
+        cur.player = -1; other.player = 0;
+        other.actPrev = true; cur.runT = 0; cur.sprint = false;
+        this.emit({ e: 'swap', chef: other.id });
+      }
     }
     this.stepStations(dt);
     this.stepDeliveries(dt);
@@ -716,11 +728,13 @@ export class Game {
   }
 
   private ignite(t: Tile) {
-    if (t.fire > 0) return;
+    if (t.fire > 0 || this.calm) return;
     t.fire = 1; t.fireAge = 0; this.fires++;
     this.emit({ e: 'fire', x: t.x, z: t.z });
   }
 
+  /** the first shifts of a job: no fires and no telling-off for a missed order */
+  get calm() { return this.shift.n <= CALM_UNTIL; }
   starsFor(coins = this.coins) { return this.shift.stars.filter(s => coins >= s).length; }
   /** progress 0..1 of the work on a tile, for the little bars */
   progress(t: Tile): number {

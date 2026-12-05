@@ -7,6 +7,7 @@ import { Input, type Device } from './input';
 import { GameAudio } from './audio/audio';
 import { Game, type GameEvent, type PlayerInput } from './sim';
 import { Bot, Helper } from './bot';
+import { MouseDriver } from './mouse';
 import { View, FRIENDS, PLAYER_COLORS, samLook, type Look } from './render/view';
 import { CHALLENGES, KEY_ICON, KINDS, ingIcon, RECIPES, REGULARS, SHIFTS, UPGRADES, GW, challengeText, LAYOUTS, LEVEL, setLayout, parseTile, JOB, RESTAURANTS, setRestaurant, type Restaurant } from './level';
 
@@ -20,6 +21,7 @@ claimController();
 const app = document.getElementById('app')!;
 app.innerHTML = `<canvas></canvas><div id="hud"></div><div id="touch">
   <div class="zone"></div><div class="stick"><div class="knob"></div></div>
+  <div class="dpad"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><b></b></div>
   <div data-btn="act"><span>GRAB</span></div>
   <div data-btn="dash"><span>DASH</span></div>
   <div data-btn="help"><span>HELP!</span></div>
@@ -49,6 +51,8 @@ for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedo
 interface Save {
   best: Record<string, number[]>; gender: 'M' | 'F'; seen: boolean; jar: number; upgrades: string[];
   badges: Record<string, boolean[][]>; hearts: number[]; jobs: string[]; job: string;
+  /** touch screens: a fixed see-through D-pad instead of the floating joystick */
+  dpad?: boolean;
 }
 function loadSave(): Save {
   const s: Save = { best: {}, gender: 'M', seen: false, jar: 0, upgrades: [], badges: {}, hearts: REGULARS.map(() => 1), jobs: ['sublime'], job: 'sublime' };
@@ -69,6 +73,10 @@ function loadSave(): Save {
 }
 const save = loadSave();
 const store = () => { try { localStorage.setItem('orderup.save', JSON.stringify(save)); } catch { /* ignore */ } };
+/** the Touch controls setting (main menu and pause menu, touch screens only) */
+const moveLabel = () => `Touch controls: ${save.dpad ? 'D-pad' : 'Joystick'}`;
+const setDpad = (on: boolean) => { save.dpad = on; store(); input.setDpad(on); };
+input.setDpad(!!save.dpad);
 /** this job's best coins and badges per shift */
 const bestOf = (job = JOB) => (save.best[job.id] ??= job.shifts.map(() => 0));
 const badgesOf = (job = JOB) => (save.badges[job.id] ??= job.shifts.map(() => [false, false, false]));
@@ -104,13 +112,19 @@ let devShift = 0;
 
 function looks(): Look[] { return [samLook(save.gender), ...FRIENDS]; }
 
+/** solo with no helper chef (chosen on the "How are you cooking?" screen) */
+let alone = false;
+const mouse = new MouseDriver();
 function newKitchen(shift: number, n: number, isDemo: boolean) {
-  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts });
+  const solo = !isDemo && alone && n === 1;
+  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts, alone: solo });
+  app.classList.toggle('alone', solo);
+  mouse.clear(); view.hover = null;
   demo = isDemo;
   view.build(game);
   const L = looks();
   game.chefs.forEach((_, i) => view.setLook(i, L[i % L.length]));
-  if (n === 1) { const helper = new Helper(); game.helper = (g, ch, dt) => helper.thinkFor(g, ch, dt); }
+  if (n === 1 && !solo) { const helper = new Helper(); game.helper = (g, ch, dt) => helper.thinkFor(g, ch, dt); }
   if (isDemo) { game.started = true; demoBot = new Bot(0); }
   view.camMode = 'fit';
   buildHud();
@@ -149,7 +163,7 @@ function showTitle() {
     <div class="tag">Sam's first kitchen job. Ten restaurants. One very long ladder.</div>
     <div class="press" data-press>${input.touchDevice ? 'TAP TO START' : XBOX ? 'PRESS A' : 'PRESS SPACE, ENTER OR A'}</div>
     ${XBOX ? '<div class="note" data-xnote>Controller moving a pointer? Hold the Menu button and choose "Use game controls".</div>' : ''}
-    <div class="note">v${VERSION} · Now working at: ${JOB.name}</div>`, 'title');
+    <div class="note">v${VERSION} · Now working at: ${JOB.name} · UI sounds by Case Portman Audio</div>`, 'title');
   view.setTitle(true, [samLook(save.gender), FRIENDS[0]]);
   screens.querySelector('[data-press]')!.addEventListener('click', () => { audio.play('chime'); showMenu(); });
   screens.querySelector('.screen')!.addEventListener('click', e => { if (mode === 'title' && e.target === e.currentTarget) { audio.play('chime'); showMenu(); } });
@@ -167,13 +181,15 @@ function showMenu(sel = 0) {
       <button class="btn" data-i="3">How to play</button>
       <div class="pair"><button class="btn" data-i="4">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
       <button class="btn" data-i="5">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
-      <button class="btn small" data-i="6">Developer mode</button>
+      ${input.touchDevice ? `<button class="btn" data-i="6">${moveLabel()} <small>◀ ▶</small></button>` : ''}
+      <button class="btn small" data-i="7">Developer mode</button>
     </div>`);
   bindMenu(sel);
   const flip = () => { save.gender = save.gender === 'M' ? 'F' : 'M'; store(); if (game) view.setLook(0, samLook(save.gender)); showMenu(2); };
   item(0, () => showHowPlay());
   item(1, () => showShop(0, () => showMenu(1)));
-  item(6, () => showDev());
+  item(7, () => showDev());
+  if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(6); }; item(6, tog, { left: tog, right: tog }); }
   item(2, flip, { left: flip, right: flip });
   item(3, () => showHowTo());
   item(4, () => { audio.setMusic(!audio.musicOn); showMenu(4); });
@@ -188,14 +204,16 @@ function showHowPlay(sel = 0) {
   const dev = input.touchDevice && !input.pads().length ? 'touch' : input.lastDevice === 'kb1' || input.lastDevice === 'kb2' ? 'kb' : input.lastDevice;
   setScreen(`<div class="panel"><h2>How are you cooking?</h2>
     <div class="cards">
-      <div class="card" data-i="0"><div class="n">SOLO</div><h3>Just me</h3><p>You and a helper chef. The helper preps, watches the oven, washes up and puts out fires. Shout HELP! when you need something.</p></div>
-      <div class="card" data-i="1"><div class="n">CO-OP</div><h3>With friends</h3><p>2 to 4 cooks on one screen: controllers, or two on one keyboard. More cooks, more customers!</p></div>
+      <div class="card" data-i="0"><div class="n">SOLO + HELPER</div><h3>Me and a helper</h3><p>You and a helper chef. The helper preps, watches the oven, washes up and puts out fires. Shout HELP! when you need something.</p></div>
+      <div class="card" data-i="1"><div class="n">SOLO</div><h3>Just me</h3><p>No helper: you run the whole kitchen on your own. Orders come in a little slower.</p></div>
+      <div class="card" data-i="2"><div class="n">CO-OP</div><h3>With friends</h3><p>2 to 4 cooks on one screen: controllers, or two on one keyboard. More cooks, more customers!</p></div>
     </div>
-    <button class="btn" data-i="2" style="margin:8px auto 0">Back</button></div>`);
+    <button class="btn" data-i="3" style="margin:8px auto 0">Back</button></div>`);
   bindMenu(sel);
-  item(0, () => { players = [dev]; showShifts(); });
-  item(1, () => showJoin(null, true));
-  item(2, () => showMenu());
+  item(0, () => { alone = false; players = [dev]; showShifts(); });
+  item(1, () => { alone = true; players = [dev]; showShifts(); });
+  item(2, () => { alone = false; showJoin(null, true); });
+  item(3, () => showMenu());
   paintSel();
   backAct = () => showMenu();
 }
@@ -271,7 +289,7 @@ function keysFor(dev: Device): [string, string][] {
   if (dev === 'touch') return [['Left thumb', 'walk (keep going to sprint)'], ['Green button', 'tap: pick up, put down, serve'], ['Hold it', 'chop, wash plates, spray'], ['Orange button', 'dash: a quick burst of speed'], ['Blue HELP!', 'your helper chef cooks with you for a bit'], ['Tap the other chef', 'swap (playing alone)'], ['Tap the clock', 'pause']];
   if (dev.startsWith('pad')) return [['Left stick', 'walk (keep going to sprint)'], ['A', 'tap: pick up, put down, serve'], ['Hold A', 'chop, wash plates, spray'], ['B or LT', 'dash'], ['LB', 'HELP! (playing alone)'], ['Y or RB', 'swap chef (playing alone)'], ['Menu', 'pause']];
   if (dev === 'kb2') return [['Arrows', 'walk (keep going to sprint)'], ['Enter', 'tap: pick up, put down, serve'], ['Hold Enter', 'chop, wash plates, spray'], ['Right Shift or L', 'dash'], [';', 'HELP! (playing alone)'], [',', 'swap chef'], ['Esc', 'pause']];
-  return [['WASD', 'walk (keep going to sprint)'], ['Space', 'tap: pick up, put down, serve'], ['Hold Space', 'chop, wash plates, spray'], ['Shift', 'dash'], ['H', 'HELP! (playing alone)'], ['Q', 'swap chef (playing alone)'], ['Esc', 'pause']];
+  return [['WASD', 'walk (keep going to sprint)'], ['Space', 'tap: pick up, put down, serve'], ['Hold Space', 'chop, wash plates, spray'], ['Shift', 'dash'], ['Mouse', 'click to walk there or use a station, right-click to dash'], ['H', 'HELP! (playing alone)'], ['Q', 'swap chef (playing alone)'], ['Esc', 'pause']];
 }
 
 function showHowTo() {
@@ -286,6 +304,7 @@ function showHowTo() {
     <p>Finish all five shifts at Sub-Lime and two new places offer you a job: Rocket Burger Drive-Thru (grill, fryer, shake machine, and cars at the hatch) or Henrietta's Fried Chicken (bread the chicken in flour, then fry it).</p>
     <div class="keys">${keysFor(dev).map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>
     <p>Up to four cooks: plug in more controllers, or share a keyboard (WASD and arrows).</p>
+    <p class="credit" style="font-size:12px;opacity:.75">Sound effects include "Cute &amp; Cozy UI SFX" by Case Portman Audio.</p>
     <button class="btn" data-i="0" style="margin:8px auto 0">Got it</button></div>`);
   bindMenu();
   item(0, () => showMenu(3));
@@ -415,7 +434,7 @@ function showOffers(sel = 0) {
     <div class="cards">${cards}</div>
     <div class="row"><button class="btn" data-i="${list.length}">Not yet</button></div>`);
   bindMenu(sel);
-  list.forEach((r, i) => item(i, () => { save.jobs.push(r.id); store(); switchJob(r.id); audio.play('badge'); showShifts(0); }));
+  list.forEach((r, i) => item(i, () => { save.jobs.push(r.id); store(); switchJob(r.id); audio.play('unlock'); showShifts(0); }));
   item(list.length, () => showShifts());
   paintSel();
   backAct = () => showShifts();
@@ -469,9 +488,10 @@ function beginPlay() {
   audio.playMusic('play');
 }
 
-function pause() {
+function pause(quiet = false) {
   if (mode !== 'play') return;
   mode = 'pause';
+  if (!quiet) audio.play('pause');
   touchLayer.classList.remove('play');
   audio.playMusic(null);
   const chall = game.challenges.map((c, k) => { const p = game.challengeProgress(c); const done = game.challengeDone[k]; return `<span class="${done ? 'won' : p.failed ? 'lost' : ''}"><i></i>${challengeText(c)}${!done && p.of > 1 ? ` <small>${Math.min(p.n, p.of)}/${p.of}</small>` : ''}</span>`; }).join('');
@@ -480,19 +500,21 @@ function pause() {
     <button class="btn" data-i="1">Start the shift again</button>
     <button class="btn" data-i="2">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
     <button class="btn" data-i="3">Sound effects: ${audio.sfxOn ? 'On' : 'Off'}</button>
-    <button class="btn" data-i="4">Leave the kitchen</button></div></div>`);
+    ${input.touchDevice ? `<button class="btn" data-i="4">${moveLabel()}</button>` : ''}
+    <button class="btn" data-i="5">Leave the kitchen</button></div></div>`);
   bindMenu();
-  const resume = () => { screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic('play', game.left <= 30 ? 1.08 : 1); };
+  const resume = () => { audio.play('unpause'); screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic('play', game.left <= 30 ? 1.08 : 1); };
   item(0, resume);
   item(1, () => { hud.classList.remove('on'); startShift(shiftIndex); });
   item(2, () => { audio.setMusic(!audio.musicOn); pauseSel(2); });
   item(3, () => { audio.setSfx(!audio.sfxOn); pauseSel(3); });
-  item(4, () => { hud.classList.remove('on'); toMenus(); showShifts(shiftIndex); });
+  if (input.touchDevice) item(4, () => { setDpad(!save.dpad); pauseSel(4); });
+  item(5, () => { hud.classList.remove('on'); toMenus(); showShifts(shiftIndex); });
   paintSel();
   backAct = resume;
 }
-function pauseSel(i: number) { mode = 'play'; pause(); menuSel = i; paintSel(); }
-input.onTouchPause = () => { audio.play('chime'); pause(); };
+function pauseSel(i: number) { mode = 'play'; pause(true); menuSel = i; paintSel(); }
+input.onTouchPause = () => pause();
 // playing alone on a touch screen: tap the other chef to swap to them
 window.addEventListener('pointerdown', e => {
   if (mode !== 'play' || demo || players.length !== 1 || e.pointerType === 'mouse') return;
@@ -605,7 +627,7 @@ function buildHud() {
   hudBanner = hud.querySelector('.banner')!;
   hudToast = hud.querySelector('.toast')!;
   // tap or click the clock to pause (there is no separate pause button)
-  hudClock.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') { audio.play('chime'); pause(); } });
+  hudClock.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') pause(); });
   ticketEls.clear();
   pendingCoins = 0; shownCoins = -1; tipBanner = false;
 }
@@ -707,12 +729,47 @@ function updateHud() {
   if (word !== actWord) { actWord = word; actLabel.textContent = word || '·'; actBtn.classList.toggle('idle', !word); }
 }
 
+// ------------------------------------------------------------------ mouse (PC)
+// Player 1 on a keyboard can also play with the mouse: click a station to go and use it (boards, the sink and
+// fires keep going until done), click the floor to walk there, right-click to dash, middle-click to swap chefs.
+const mouseOn = () => !XBOX && mode === 'play' && !demo && !botPlayers.length && (players[0] ?? '').startsWith('kb');
+function withMouse(kb: PlayerInput, dt: number): PlayerInput {
+  if (!mouseOn()) return kb;
+  // the keyboard always wins: any key cancels where the mouse was taking the chef
+  if (kb.mx || kb.mz || kb.act || kb.grab || kb.use) { mouse.clear(); return kb; }
+  const ch = game.chefs.find(c => c.player === 0);
+  if (!ch) return kb;
+  const m = mouse.drive(game, ch, dt);
+  if (!m) return kb;
+  return { ...m, dash: m.dash || kb.dash, swap: m.swap || kb.swap, help: kb.help };
+}
+const overGame = (e: PointerEvent) => {
+  const el = e.target as HTMLElement | null;
+  return !!el && (el === canvas || (!!el.closest('#touch') && !el.closest('[data-btn]')));
+};
+window.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || !mouseOn() || !overGame(e)) return;
+  const hit = view.pick(e.clientX, e.clientY, game);
+  if (e.button === 0) { mouse.down = true; if (hit) mouse.click(game, hit); }
+  else if (e.button === 2) { if (hit) mouse.dash(hit.x, hit.z); }
+  else if (e.button === 1) { mouse.swapChef(); e.preventDefault(); }
+});
+window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false; });
+window.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  if (!mouseOn() || !overGame(e)) { if (view.hover) { view.hover = null; canvas.style.cursor = ''; } return; }
+  const hit = view.pick(e.clientX, e.clientY, game);
+  view.hover = hit?.tile ?? null;
+  canvas.style.cursor = hit ? 'pointer' : '';
+});
+canvas.addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
+
 // ------------------------------------------------------------------ events
 const SFX: Partial<Record<GameEvent['e'], string>> = {
   pick: 'pick', place: 'place', chop: 'chop', chopped: 'chopped', ding: 'ding', warn: 'warn', burnt: 'burnt', fire: 'fire', out: 'out',
   serve: 'serve', wrong: 'wrong', order: 'order', missed: 'missed', wash: 'wash', washed: 'washed', dash: 'dash', bin: 'bin', add: 'add',
-  nope: 'nope', help: 'ready', honk: 'van', return: 'ret', swap: 'swap', last30: 'last30', end: 'whistle',
-  perfect: 'perfect', ready: 'ready', vanComing: 'van', delivered: 'dingdong', rider: 'dingdong', riderGone: 'missed', restock: 'restock', empty: 'empty', challenge: 'badge',
+  nope: 'nope', help: 'help', honk: 'van', return: 'ret', swap: 'swap', last30: 'last30', end: 'whistle',
+  perfect: 'perfect', ready: 'ready', vanComing: 'van', delivered: 'dingdong', rider: 'dingdong', riderGone: 'gone', restock: 'restock', empty: 'empty', challenge: 'badge',
 };
 function handleEvents() {
   for (const ev of game.events) {
@@ -740,7 +797,7 @@ function menuInput() {
   const m = input.takeMenu();
   if (m.confirm || m.back || m.dx || m.dy) audio.unlock();
   if (mode === 'play') {
-    if (m.pause || (m.back && m.backBy && !m.backBy.startsWith('pad'))) { audio.play('chime'); pause(); }
+    if (m.pause || (m.back && m.backBy && !m.backBy.startsWith('pad'))) pause();
     return;
   }
   if (mode === 'title') {
@@ -756,7 +813,7 @@ function menuInput() {
     }
   }
   if (mode === 'intro' && introT > 0) { if (m.pause || m.back) { /* no skipping out mid-count */ } return; }
-  if (mode === 'pause' && m.pause) { backAct?.(); audio.play('tick'); return; }
+  if (mode === 'pause' && m.pause) { backAct?.(); return; }
   if (!menuItems.length) return;
   const horizontal = mode === 'shifts' || mode === 'join' || mode === 'results' || mode === 'shop' || mode === 'dev' || mode === 'howplay' || mode === 'offers';
   const step = horizontal ? (m.dx || m.dy) : m.dy;
@@ -795,6 +852,7 @@ function stepFrame(dt: number, draw = true) {
     if (game.over) newKitchen(0, 1, true);
   } else if (mode === 'play') {
     inputs = botPlayers.length ? botPlayers.map(b => b.think(game, dt)) : input.poll(players);
+    if (!botPlayers.length && inputs.length) inputs[0] = withMouse(inputs[0], dt);
     game.step(dt, inputs);
     hintT += dt;
     if (game.chefs.some(c => c.action === 'spray')) audio.play('spray');
@@ -830,6 +888,9 @@ window.addEventListener('resize', resize);
 (window as any).__ou = {
   get mode() { return mode; }, get game() { return game; }, view, input, audio, save,
   /** start a shift played by n bots (no people) */
+  /** start a shift for one person on the keyboard (and mouse); alone: no helper chef */
+  soloShift(i: number, noHelper = false, dev: Device = 'kb') { botPlayers = []; players = [dev]; alone = noHelper; startShift(i); countdown(); },
+  mouse,
   botShift(i: number, n = 1) { botPlayers = []; players = []; for (let k = 0; k < n; k++) { botPlayers.push(new Bot(k)); players.push('kb'); } startShift(i); countdown(); },
   showResults, showShifts, showMenu, pause,
   /** run the game faster than real time (bots only) */
