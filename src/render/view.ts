@@ -68,10 +68,14 @@ function stationPart(t: Tile): string {
 export const PLAYER_COLORS = ['#ff4b4b', '#3aa0ff', '#ffc93a', '#4fdc6a'];
 
 export interface Look { gender: 'M' | 'F'; skin: string; hair: string; name: string }
-export const FRIENDS: Look[] = [
+export const FRIENDS: Look[] = [   // helpers join in this order (the first four make a mixed team)
   { gender: 'F', skin: '#8d5a3b', hair: '#1e1410', name: 'Jo' },
-  { gender: 'M', skin: '#f6d0b4', hair: '#c8642a', name: 'Alex' },
+  { gender: 'M', skin: '#6b4430', hair: '#161010', name: 'Theo' },
   { gender: 'F', skin: '#d9a27c', hair: '#3a2416', name: 'Priya' },
+  { gender: 'M', skin: '#f1cfae', hair: '#14110f', name: 'Kenji' },
+  { gender: 'M', skin: '#f6d0b4', hair: '#c8642a', name: 'Alex' },
+  { gender: 'F', skin: '#f4d6be', hair: '#121010', name: 'Mei' },
+  { gender: 'M', skin: '#b07650', hair: '#21160f', name: 'Arjun' },
 ];
 export function samLook(gender: 'M' | 'F'): Look { return { gender, skin: '#f2c29b', hair: '#6b3a1f', name: 'Sam' }; }
 

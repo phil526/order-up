@@ -19,7 +19,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(__file__))
 from ou_common import reset_scene, ROOT, BLEND_DIR, MODEL_DIR, check_renders  # noqa: E402
 
-SETS = ['sam_m', 'sam_f', 'jo', 'alex', 'priya']
+SETS = ['sam_m', 'sam_f', 'jo', 'alex', 'priya', 'theo', 'kenji', 'arjun', 'mei']
 SRC = os.environ.get('OU_SRC') or os.path.join(ROOT, 'art', 'gen3d')
 TRIS = int(os.environ.get('OU_TRIS', 0))   # 0 = keep every triangle (decimating smeared the faces, 30 Nov)
 TEX = int(os.environ.get('OU_TEX', 1024))
@@ -102,8 +102,10 @@ def main():
     # skin weights as bytes, UVs as 16-bit: about a fifth smaller
     import subprocess
     # fewer triangles that keep the picture's seams, normals as bytes (Blender's Decimate smeared the faces)
-    subprocess.run(['node', os.path.join(ROOT, 'tools', 'art', 'glb_simplify.mjs'), glb, '--ratio', os.environ.get('OU_RATIO', '0.6'), '--error', '0.01'], check=True)
+    subprocess.run(['node', os.path.join(ROOT, 'tools', 'art', 'glb_simplify.mjs'), glb, '--ratio', os.environ.get('OU_RATIO', '0.6'), '--error', os.environ.get('OU_ERR', '0.01')], check=True)
     subprocess.run(['python3', os.path.join(ROOT, 'tools', 'art', 'glb_pack.py'), glb], check=True)
+    # 16-bit positions + WebP pictures (5 Dec: room for 9 chefs in the 16 MB page)
+    subprocess.run(['python3', os.path.join(ROOT, 'tools', 'art', 'glb_squeeze.py'), glb, '--tex', os.environ.get('OU_TEX_OUT', '768'), '--q', '75'], check=True)
     print(f'ORDER UP asset "chef3d": {os.path.getsize(glb) // 1024} KB')
     if '--render' in sys.argv:
         arms = [o for o in objs if o.type == 'ARMATURE']

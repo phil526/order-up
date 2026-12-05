@@ -599,6 +599,9 @@ def main():
     for i, spec in enumerate(CUSTOMERS):
         objs += build_customer(i, spec)
     save_and_export('customers', objs)
+    # 16-bit positions + WebP pictures (5 Dec: room for more chefs in the 16 MB page)
+    import subprocess
+    subprocess.run(['python3', os.path.join(os.path.dirname(__file__), '..', 'art', 'glb_squeeze.py'), os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'models', 'customers.glb'), '--q', '72'], check=True)
     if RENDER:
         n = len(objs) // 2
         for k, o in enumerate(objs):
