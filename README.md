@@ -9,6 +9,8 @@ It works with a keyboard, a touch screen, or a controller, including in Edge on 
 
 Difficulty (main menu): **Easy** has patient customers, fewer orders and no fires; **Normal** is the game as designed; **Hard** has impatient customers, more orders, faster burning and fires from the first shift, and pays 25% more into the tip jar. The numbers live in `LEVELS` in `src/sim.ts`.
 
+**Level select** (main menu) jumps straight to any shift of any restaurant, locked or not. Coins, stars and badges count as normal; visiting a restaurant you have not been hired at does not change your job.
+
 ## Building
 
 ```

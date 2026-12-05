@@ -248,11 +248,31 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 /* ---------------------------------------------------------------- main menu pairs, solo/co-op, developer mode */
 .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .logo.mlogo { width: min(44vw, 290px); }
+/* level select: one row per restaurant, its five shifts beside it */
+.panel.levels { padding: 16px 22px; }
+.panel.levels h2 { margin: 0 0 8px; }
+.lvgrid { display: flex; flex-direction: column; gap: 8px; }
+.lvrow { display: grid; grid-template-columns: 116px repeat(5, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.lvjob { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 700; font-size: 14px; color: var(--accent); text-align: center; }
+.lvjob img { height: 44px; max-width: 110px; object-fit: contain; }
+.btn.lv { flex-direction: column; gap: 1px; padding: 7px 6px; font-size: 15px; line-height: 1.15; border-left: 5px solid var(--accent); min-width: 0; }
+.btn.lv small { font-size: 11px; letter-spacing: .06em; opacity: .7; }
+.btn.lv b { font-weight: 700; }
+.lvst { color: #f5b301; font-size: 14px; letter-spacing: 1px; } .lvst em { font-style: normal; color: #c9c2a8; }
+@media (max-height: 560px) {
+  .panel.levels { padding: 8px 12px; } .panel.levels h2 { font-size: 20px; margin-bottom: 4px; }
+  .lvgrid { gap: 5px; } .lvrow { grid-template-columns: 78px repeat(5, minmax(0, 1fr)); gap: 5px; }
+  .lvjob { font-size: 11px; } .lvjob img { height: 28px; max-width: 74px; }
+  .btn.lv { font-size: 12px; padding: 4px 4px 6px; } .btn.lv small { font-size: 9px; } .lvst { font-size: 11px; }
+}
 /* phones on their side: the main menu goes into two columns under a smaller logo so it all fits */
+@media (max-height: 760px) {
+  .menu.main { display: grid; grid-template-columns: 1fr 1fr; min-width: min(94vw, 660px); }
+  .menu.main > :first-child { grid-column: 1 / -1; }
+}
 @media (max-height: 560px) {
   .logo.mlogo { width: min(22vw, 165px); }
-  .menu.main { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: min(94vw, 660px); }
-  .menu.main > :first-child { grid-column: 1 / -1; }
+  .menu.main { gap: 6px; }
 }
 .btn.small { font-size: 16px; padding: 6px 18px 9px; opacity: .9; }
 .minimap { display: grid; gap: 1px; justify-content: center; margin: 6px auto; padding: 3px; background: #7a8a7e; border-radius: 6px; width: max-content; }
