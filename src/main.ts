@@ -518,7 +518,7 @@ function beginPlay() {
   hintT = 0;
   showBanner('GO!');
   audio.play('go');
-  audio.playMusic('play');
+  audio.playMusic(JOB.id);
 }
 
 function pause(quiet = false) {
@@ -536,7 +536,7 @@ function pause(quiet = false) {
     ${input.touchDevice ? `<button class="btn" data-i="4">${moveLabel()}</button>` : ''}
     <button class="btn" data-i="5">Leave the kitchen</button></div></div>`);
   bindMenu();
-  const resume = () => { audio.play('unpause'); screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic('play', game.left <= 30 ? 1.08 : 1); };
+  const resume = () => { audio.play('unpause'); screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic(JOB.id, game.left <= 30 ? 1.08 : 1); };
   item(0, resume);
   item(1, () => { hud.classList.remove('on'); startShift(shiftIndex); });
   item(2, () => { audio.setMusic(!audio.musicOn); pauseSel(2); });
@@ -822,7 +822,7 @@ function handleEvents() {
       if (ev.e === 'rider') toast(`<b>DELIVERY RIDER</b> <i style="${icon('bag')}"></i> A rider is waiting at the pick-up slot. Hand out their order in time for a bonus!`);
       if (ev.e === 'riderGone') toast('<b>RIDER GONE</b> The rider couldn\'t wait. No bonus this time.');
       if (ev.e === 'serve' && game.tickets.find(tk => tk.id === ev.ticket)?.rider) showBanner(`RIDER BONUS +${ev.bonus}`);
-      if (ev.e === 'last30') { showBanner('30 SECONDS!'); audio.playMusic('play', 1.08); }
+      if (ev.e === 'last30') { showBanner('30 SECONDS!'); audio.playMusic(JOB.id, 1.08); }
       if (ev.e === 'end') { showBanner("TIME'S UP!", true); endT = 0.001; audio.playMusic(null); }
     }
     view.fx(ev);
