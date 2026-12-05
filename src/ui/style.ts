@@ -57,6 +57,17 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .combo.on { opacity: 1; }
 .hint { position: absolute; left: 50%; bottom: calc(14px + var(--safe)); transform: translateX(-50%); background: rgba(43,58,47,.82); color: var(--cream); padding: 6px 16px; border-radius: 16px; font-size: 15px; white-space: nowrap; transition: opacity .6s; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
 .hint.off { opacity: 0; }
+/* first-shift tutorial: a card at the bottom saying what to do next, and a bouncing arrow over the station */
+.tut { position: absolute; left: 50%; bottom: calc(14px + var(--safe)); transform: translateX(-50%); width: min(560px, 62vw); transition: opacity .3s; pointer-events: none; }
+.tut.off, .tutarrow.off { opacity: 0; } .tut.off button { pointer-events: none !important; }
+.tutcard { background: var(--cream); color: var(--ink); border-radius: 18px; padding: 10px 16px 10px; box-shadow: 0 4px 0 #d8c99a, 0 8px 24px rgba(0,0,0,.35); border: 3px solid var(--gold); }
+.tutcard b { display: block; font-size: 13px; letter-spacing: .08em; color: var(--orange); }
+.tutcard p { margin: 2px 0 6px; font-size: 18px; line-height: 1.25; font-weight: 600; }
+.tutcard button { pointer-events: auto; font: inherit; font-size: 13px; border: 0; border-radius: 10px; padding: 4px 10px; background: #e8dfc2; color: var(--ink); cursor: pointer; }
+.tutarrow { position: absolute; transform: translate(-50%, -100%); font-size: 46px; line-height: 1; color: var(--gold); text-shadow: 0 3px 0 #e8791e, 0 6px 10px rgba(0,0,0,.4); pointer-events: none; animation: tutBob .7s ease-in-out infinite alternate; transition: opacity .3s; }
+@keyframes tutBob { from { margin-top: -10px; } to { margin-top: 4px; } }
+#app.touchui .tut { left: 47%; bottom: calc(var(--safe) + 8px); width: min(440px, 40vw); }
+@media (max-height: 560px) { .tutcard p { font-size: 14px; margin: 1px 0 4px; } .tutcard { padding: 6px 12px; } .tutarrow { font-size: 34px; } .tutcard b { font-size: 11px; } .tutcard button { font-size: 11px; padding: 2px 8px; } }
 .banner { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-size: clamp(48px, 11vw, 130px); font-weight: 700; color: var(--gold); text-shadow: 0 .05em 0 #e8791e, 0 .1em 0 var(--ink), 0 .16em 20px rgba(0,0,0,.35); pointer-events: none; opacity: 0; }
 .banner.show { animation: bannerIn 1s cubic-bezier(.2,1.5,.4,1) forwards; }
 @keyframes bannerIn { 0% { opacity: 0; transform: scale(2.2); } 30% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(.9); } }
@@ -143,6 +154,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #touch .dpad { display: none; pointer-events: none !important; left: max(26px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 168px; height: 168px; opacity: .85; filter: drop-shadow(0 0 2px rgba(0,0,0,.55)) drop-shadow(0 3px 3px rgba(0,0,0,.3)); }
 #touch.usepad .dpad { display: block; }
 #touch.usepad .stick { display: none; }
+#touch.usetap .stick, #touch.usetap .dpad { display: none; }
 #touch .dpad i, #touch .dpad b { position: absolute; box-sizing: border-box; background: rgba(20,30,40,.22); border: 3px solid rgba(255,255,255,.7); transition: background .08s; }
 #touch .dpad i.u, #touch .dpad i.d { left: 56px; width: 56px; height: 56px; }
 #touch .dpad i.l, #touch .dpad i.r { top: 56px; height: 56px; width: 56px; }

@@ -146,6 +146,9 @@ export class Game {
   helper: ((g: Game, ch: Chef, dt: number) => PlayerInput) | null = null;
   /** seconds left on a HELP! call: the helper chef cooks your orders like a second player */
   helpCall = 0;
+  /** the first-shift tutorial: the clock and the order's patience wait, and only one order comes, until it is served */
+  tutorial = false;
+  endTutorial() { this.tutorial = false; this.nextTicket = Math.min(this.nextTicket, 3); }
   /** a touch tap on one particular helper: the next swap goes to that chef */
   swapTarget: number | null = null;
   private nextTicket = 0;
@@ -277,7 +280,7 @@ export class Game {
     if (this.over) return;
     this.time += dt;
     if (!this.started) return;
-    this.left = Math.max(0, this.left - dt);
+    if (!this.tutorial) this.left = Math.max(0, this.left - dt);
     if (this.left <= 30 && !this.lastWarn30) { this.lastWarn30 = true; this.emit({ e: 'last30' }); }
 
     // orders
@@ -292,11 +295,12 @@ export class Game {
         if (this.left > 30 && !open.some(t => t.rider)) this.spawnRider();
       }
     }
-    if (this.nextTicket <= 0 && this.left > 12) {
+    if (this.nextTicket <= 0 && this.left > 12 && !(this.tutorial && this.tickets.length)) {
       if (open.filter(t => !t.rider).length < this.maxTickets) this.spawnTicket();
       this.nextTicket = this.tickets.length <= 2 ? 7 * this.diff.every : this.every * (0.85 + this.rng() * 0.3);
     }
     for (const t of open) {
+      if (this.tutorial) continue;
       t.left -= dt;
       if (t.car && !t.honked && t.left < t.total * 0.3) { t.honked = true; this.emit({ e: 'honk', ticket: t.id }); }
       if (t.left <= 0 && t.rider) {

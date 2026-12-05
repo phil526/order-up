@@ -11,6 +11,10 @@ Difficulty (main menu): **Easy** has patient customers, fewer orders and no fire
 
 **Level select** (main menu) jumps straight to any shift of any restaurant, locked or not. Coins, stars and badges count as normal; visiting a restaurant you have not been hired at does not change your job.
 
+**First-shift tutorial** (`src/tutorial.ts`): on Sub-Lime's Opening Day a new solo player is walked through one sub step by step (a card says what to do next, a gold arrow points at the station). The clock and the customer wait until that order is served; Skip tutorial ends it, and How to play > Play the tutorial runs it again.
+
+**Touch controls** (main menu and pause): Joystick, D-pad, or Tap to move (tap a station to go and use it, tap the floor to walk there; same driver as the PC mouse). Phones and tablets held upright get a "turn it sideways" card and the shift pauses; Android also locks sideways after the first tap (iPhone and iPad Safari do not let a page turn the screen).
+
 ## Building
 
 ```

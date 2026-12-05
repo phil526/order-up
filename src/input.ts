@@ -35,6 +35,9 @@ export class Input {
   /** the D-pad touch setting: a fixed see-through pad, 8 ways, instead of the floating stick */
   private dpad = false; private dpadEl!: HTMLElement;
   setDpad(on: boolean) { this.dpad = on; this.touchLayer.classList.toggle('usepad', on); this.tStick = null; this.stickEl?.classList.remove('on'); this.paintPad(0, 0); }
+  /** the Tap setting: no stick or pad, a tap on the kitchen sends the chef there (main.ts drives it) */
+  tap = false;
+  setTap(on: boolean) { this.tap = on; this.touchLayer.classList.toggle('usetap', on); this.tStick = null; this.stickEl?.classList.remove('on'); }
   /** light the arms being pressed */
   private paintPad(dx: number, dy: number) {
     if (!this.dpadEl) return;
@@ -115,6 +118,7 @@ export class Input {
     zone.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && !this.touchDevice) return;
       this.touchDevice = true; this.lastDevice = 'touch';
+      if (this.tap) return;
       if (this.dpad) {
         // only a press on or near the pad counts
         const r = this.dpadEl.getBoundingClientRect();

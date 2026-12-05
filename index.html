@@ -15,9 +15,19 @@ html, body { margin: 0; height: 100%; background: #1d2b22; }
 .boot span { font-size: clamp(13px, 2.2vw, 30px); letter-spacing: .1em; color: #a6e34a; animation: boot 1.2s steps(2) infinite; }
 .boot small { font-size: clamp(10px, 1.3vw, 18px); letter-spacing: .06em; opacity: .75; font-weight: 700; }
 @keyframes boot { 50% { opacity: .35; } }
+/* phones and tablets held upright: the kitchen only fits sideways, so ask for a turn (iPhone and iPad Safari do not
+   let a web page turn the screen itself; Android does once the game goes full screen, see main.ts) */
+.turn { display: none; position: fixed; inset: 0; z-index: 99; background: #1d2b22; color: #fff9e6; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px; font-family: "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; font-weight: 900; }
+.turn i { width: 70px; height: 116px; border: 7px solid #ffd23a; border-radius: 16px; position: relative; animation: turn 2.2s ease-in-out infinite; }
+.turn i::after { content: ''; position: absolute; left: 50%; bottom: 7px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #ffd23a; }
+.turn b { font-size: 30px; color: #ffd23a; text-shadow: 0 3px 0 #e8791e; }
+.turn small { font-size: 15px; font-weight: 700; opacity: .8; max-width: 320px; line-height: 1.35; }
+@keyframes turn { 0%, 20% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 1100px) { .turn { display: flex; } }
 </style>
 </head>
 <body>
+<div class="turn"><i></i><b>TURN IT SIDEWAYS</b><small>ORDER UP! plays with your phone or iPad on its side. If it does not turn, switch off Portrait Orientation Lock in Control Centre.</small></div>
 <div id="app"><div class="boot"><b>ORDER UP!</b><span>HEATING THE OVENS</span><small>LOADING THE KITCHEN</small></div></div>
 <script>
 // Until the game is up, anything that stops it starting is written on the loading page, where a
