@@ -12,7 +12,7 @@ import { MouseDriver } from './mouse';
 import { View, FRIENDS, PLAYER_COLORS, samLook, type Look } from './render/view';
 import { CHALLENGES, KEY_ICON, KINDS, ingIcon, RECIPES, REGULARS, SHIFTS, UPGRADES, GW, challengeText, LAYOUTS, LEVEL, setLayout, parseTile, JOB, RESTAURANTS, setRestaurant, type Restaurant } from './level';
 
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const params = new URLSearchParams(location.search);
 
 // ------------------------------------------------------------------ page
@@ -60,6 +60,8 @@ interface Save {
   dpad?: boolean;
   /** touch screens: 'stick', 'dpad' or 'tap' (newer than dpad, which it replaces) */
   touch?: 'stick' | 'dpad' | 'tap';
+  /** the player chose the touch controls themselves (otherwise Tap to move) */
+  touchPicked?: boolean;
   /** the first-shift tutorial has been finished or skipped */
   tutDone?: boolean;
   /** easy, normal or hard (main menu) */
@@ -90,12 +92,14 @@ const store = () => { try { localStorage.setItem('orderup.save', JSON.stringify(
 // Joystick, D-pad, or Tap (Philip 5 Dec 2026: "tap on point" for phones and iPads: tap a station to go and use it,
 // tap the floor to walk there; it drives the chef the same way the PC mouse does)
 type TouchMode = 'stick' | 'dpad' | 'tap';
-const TOUCH_MODES: TouchMode[] = ['stick', 'dpad', 'tap'];
+// Tap to move is first and the default (Philip, 5 Dec 2026)
+const TOUCH_MODES: TouchMode[] = ['tap', 'stick', 'dpad'];
 const TOUCH_NAMES: Record<TouchMode, string> = { stick: 'Joystick', dpad: 'D-pad', tap: 'Tap to move' };
-const touchMode = (): TouchMode => save.touch && TOUCH_MODES.includes(save.touch) ? save.touch : save.dpad ? 'dpad' : 'stick';
+// a choice only counts once the player has picked it (v0.12 stored 'stick' for everyone without asking)
+const touchMode = (): TouchMode => save.touchPicked && save.touch && TOUCH_MODES.includes(save.touch) ? save.touch : save.dpad ? 'dpad' : 'tap';
 const moveLabel = () => `Touch controls: ${TOUCH_NAMES[touchMode()]}`;
 const setTouch = (m: TouchMode) => { save.touch = m; save.dpad = m === 'dpad'; store(); input.setDpad(m === 'dpad'); input.setTap(m === 'tap'); };
-const cycleTouch = (d = 1) => setTouch(TOUCH_MODES[(TOUCH_MODES.indexOf(touchMode()) + d + TOUCH_MODES.length) % TOUCH_MODES.length]);
+const cycleTouch = (d = 1) => (save.touchPicked = true, setTouch(TOUCH_MODES[(TOUCH_MODES.indexOf(touchMode()) + d + TOUCH_MODES.length) % TOUCH_MODES.length]));
 setTouch(touchMode());
 /** this job's best coins and badges per shift */
 const bestOf = (job = JOB) => (save.best[job.id] ??= job.shifts.map(() => 0));
