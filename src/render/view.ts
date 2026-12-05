@@ -1053,6 +1053,8 @@ export class View {
     const lift = Math.max(0, o - 1) * 4;
     sh.frame.position.y = lift; sh.frame.visible = o < 1.99;
   }
+  /** new title chefs straight away (the chef picker in the menu) */
+  refreshTitle(looks: Look[]) { this.titleLooks = looks; if (this.titleOn) this.makeTitleChefs(); }
   private makeTitleChefs() {
     for (const c of this.titleChefs) c.root.removeFromParent();
     this.titleChefs = [];

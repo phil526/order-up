@@ -67,8 +67,9 @@ export interface Ticket { id: number; recipe: Recipe; left: number; total: numbe
   rider?: boolean }
 
 /** What the player brings to a shift: shop upgrades and how much each regular likes the place (0-5 hearts). */
-/** alone: one cook and no helper chef in the kitchen (orders come a little slower to make up for it) */
-export interface GameOpts { upgrades?: string[]; hearts?: number[]; alone?: boolean }
+/** alone: one cook and no helper chef in the kitchen (orders come a little slower to make up for it).
+ *  helpers: playing solo, how many helper chefs (bought in the shop, 1-4) cook alongside. */
+export interface GameOpts { upgrades?: string[]; hearts?: number[]; alone?: boolean; helpers?: number }
 
 export type GameEvent =
   | { e: 'pick'; x: number; z: number } | { e: 'place'; x: number; z: number } | { e: 'chop'; x: number; z: number }
@@ -134,6 +135,8 @@ export class Game {
   helper: ((g: Game, ch: Chef, dt: number) => PlayerInput) | null = null;
   /** seconds left on a HELP! call: the helper chef cooks your orders like a second player */
   helpCall = 0;
+  /** a touch tap on one particular helper: the next swap goes to that chef */
+  swapTarget: number | null = null;
   private nextTicket = 0;
   private nextRider = RIDER_FIRST;
   private ticketId = 1;
@@ -171,10 +174,12 @@ export class Game {
     for (const [c, r] of LEVEL.plates) this.tile(c, r)!.item = { t: 'plate', items: [] };
     const [ec, er] = LEVEL.extinguisher;
     this.tile(ec, er)!.item = { t: 'ext' };
-    const chefs = opts.alone ? players : Math.max(2, players);
-    if (opts.alone && players === 1) this.every *= 1.2;
+    const helpers = players === 1 && !opts.alone ? Math.max(1, Math.min(4, opts.helpers ?? 1)) : 0;
+    const chefs = players === 1 ? 1 + helpers : players;
+    if (players === 1 && !helpers) this.every *= 1.2;
+    const spots = this.spawnSpots(chefs);
     for (let i = 0; i < chefs; i++) {
-      const [c, r] = LEVEL.spawns[i % LEVEL.spawns.length];
+      const [c, r] = spots[i];
       this.chefs.push({ id: i, x: tileX(c), z: tileZ(r), vx: 0, vz: 0, face: 0, hold: null, dash: 0, dashCool: 0, action: 'none', walk: 0, speed: 0, bump: 0, player: i < players ? i : -1, look: 0, actPrev: true, runT: 0, sprint: false, lastDir: 0 });
     }
     this.nextTicket = 1.5;
@@ -220,6 +225,23 @@ export class Game {
     const t: Ticket = { id: this.ticketId++, recipe, left: total, total, born: this.time, customer, state: 'open', doneAt: 0, regular, car };
     this.tickets.push(t);
     this.emit({ e: 'order', ticket: t.id });
+  }
+  /** where the chefs start: the layout's spots, then the nearest free floor next to them for a fifth chef */
+  private spawnSpots(n: number): [number, number][] {
+    const out: [number, number][] = LEVEL.spawns.slice(0, n).map(s => [s[0], s[1]]);
+    const used = new Set(out.map(([c, r]) => c + ',' + r));
+    for (let k = 0; out.length < n && k < 200; k++) {
+      const [bc, br] = LEVEL.spawns[out.length % LEVEL.spawns.length];
+      let best: [number, number] | null = null, bd = 1e9;
+      for (let r = 0; r < GD; r++) for (let c = 0; c < GW; c++) {
+        if (used.has(c + ',' + r) || parseTile(LEVEL.grid[r][c]).type !== 'floor') continue;
+        const d = Math.abs(c - bc) + Math.abs(r - br); if (d < bd) { bd = d; best = [c, r]; }
+      }
+      if (!best) break;
+      used.add(best[0] + ',' + best[1]); out.push(best);
+    }
+    while (out.length < n) out.push(LEVEL.spawns[out.length % LEVEL.spawns.length]);
+    return out;
   }
   openTickets() { return this.tickets.filter(t => t.state === 'open'); }
   /** Does this serving spot take this order? Cars at the hatch, riders at their pick-up slot, people at the counter. */
@@ -307,7 +329,10 @@ export class Game {
     // swapping in solo play
     if (this.players === 1 && inputs[0]?.swap) {
       const cur = this.chefs.find(c => c.player === 0)!;
-      const other = this.chefs.find(c => c !== cur);
+      // with several helpers, each press moves on to the next chef in the kitchen
+      const i = this.chefs.indexOf(cur);
+      const other = this.chefs.find(c => c.id === this.swapTarget && c !== cur) ?? (this.chefs.length > 1 ? this.chefs[(i + 1) % this.chefs.length] : null);
+      this.swapTarget = null;
       if (other) {
         cur.player = -1; other.player = 0;
         other.actPrev = true; cur.runT = 0; cur.sprint = false;
