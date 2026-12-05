@@ -69,7 +69,18 @@ export interface Ticket { id: number; recipe: Recipe; left: number; total: numbe
 /** What the player brings to a shift: shop upgrades and how much each regular likes the place (0-5 hearts). */
 /** alone: one cook and no helper chef in the kitchen (orders come a little slower to make up for it).
  *  helpers: playing solo, how many helper chefs (bought in the shop, 1-4) cook alongside. */
-export interface GameOpts { upgrades?: string[]; hearts?: number[]; alone?: boolean; helpers?: number }
+export interface GameOpts { upgrades?: string[]; hearts?: number[]; alone?: boolean; helpers?: number; level?: Level }
+
+/** Difficulty (Philip, 5 Dec 2026: "easy, normal, hard"). Normal is the game as it was.
+ *  patience: how long customers wait; every: time between orders; tickets: change to the most orders at once;
+ *  burn: how long cooked food sits before it burns; calm: every shift is calm (no fires, a missed order costs
+ *  nothing) or none is; jar: share of the shift's coins that goes into the tip jar. */
+export type Level = 'easy' | 'normal' | 'hard';
+export const LEVELS: Record<Level, { name: string; blurb: string; patience: number; every: number; tickets: number; burn: number; calm: boolean | null; jar: number }> = {
+  easy: { name: 'Easy', blurb: 'Patient customers, fewer orders, no fires', patience: 1.4, every: 1.3, tickets: -1, burn: 1.6, calm: true, jar: 1 },
+  normal: { name: 'Normal', blurb: 'The kitchen as it should be', patience: 1, every: 1, tickets: 0, burn: 1, calm: null, jar: 1 },
+  hard: { name: 'Hard', blurb: 'Impatient customers, more orders, fires from day one, +25% tips', patience: 0.8, every: 0.82, tickets: 1, burn: 0.7, calm: false, jar: 1.25 },
+};
 
 export type GameEvent =
   | { e: 'pick'; x: number; z: number } | { e: 'place'; x: number; z: number } | { e: 'chop'; x: number; z: number }
@@ -145,9 +156,13 @@ export class Game {
   private lastWarn30 = false;
   /** seconds between orders, after the player count is taken into account */
   every: number;
+  readonly level: Level;
+  private diff: typeof LEVELS[Level];
 
   constructor(shiftIndex: number, public players: number, seed = 1, opts: GameOpts = {}) {
     this.shift = SHIFTS[shiftIndex];
+    this.level = opts.level && LEVELS[opts.level] ? opts.level : 'normal';
+    this.diff = LEVELS[this.level];
     this.challenges = CHALLENGES[shiftIndex] ?? [];
     this.upgrades = new Set(opts.upgrades ?? []);
     this.hearts = REGULARS.map((_, i) => opts.hearts?.[i] ?? 0);
@@ -160,7 +175,7 @@ export class Game {
     this.left = this.shift.seconds;
     let s = seed * 9301 + 49297;
     this.rng = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-    this.every = this.shift.every * (players >= 3 ? Math.pow(0.86, players - 2) : 1);
+    this.every = this.shift.every * this.diff.every * (players >= 3 ? Math.pow(0.86, players - 2) : 1);
     for (let r = 0; r < GD; r++) {
       for (let c = 0; c < GW; c++) {
         const p = parseTile(LEVEL.grid[r][c]);
@@ -212,7 +227,7 @@ export class Game {
     if (ids.length > 2 && this.rng() < 0.25) pick = ids[ids.length - 1];
     const recipe = RECIPES[pick];
     const extra = recipe.items.length > 3 ? 20 : recipe.items.some(k => KINDS[k].cook) ? 10 : 0;
-    let total = this.shift.patience + extra;
+    let total = (this.shift.patience + extra) * this.diff.patience;
     let customer = WALK_INS[Math.floor(this.rng() * WALK_INS.length)], regular = -1;
     // now and then one of the regulars comes in (never two of the same at once); happier regulars wait longer
     if (this.tickets.length > 1 && this.rng() < 0.3) {
@@ -251,7 +266,7 @@ export class Game {
     const ids = this.shift.recipes;
     const recipe = RECIPES[ids[Math.floor(this.rng() * ids.length)]];
     const extra = recipe.items.length > 3 ? 12 : recipe.items.some(k => KINDS[k].cook) ? 6 : 0;
-    const total = Math.round(this.shift.patience * 0.6) + extra;
+    const total = Math.round((this.shift.patience * 0.6 + extra) * this.diff.patience);
     const t: Ticket = { id: this.ticketId++, recipe, left: total, total, born: this.time, customer: -1, state: 'open', doneAt: 0, regular: -1, car: false, rider: true };
     this.tickets.push(t);
     this.emit({ e: 'order', ticket: t.id }); this.emit({ e: 'rider', ticket: t.id });
@@ -278,8 +293,8 @@ export class Game {
       }
     }
     if (this.nextTicket <= 0 && this.left > 12) {
-      if (open.filter(t => !t.rider).length < this.shift.maxTickets) this.spawnTicket();
-      this.nextTicket = this.tickets.length <= 2 ? 7 : this.every * (0.85 + this.rng() * 0.3);
+      if (open.filter(t => !t.rider).length < this.maxTickets) this.spawnTicket();
+      this.nextTicket = this.tickets.length <= 2 ? 7 * this.diff.every : this.every * (0.85 + this.rng() * 0.3);
     }
     for (const t of open) {
       t.left -= dt;
@@ -553,7 +568,14 @@ export class Game {
     const d = KINDS[i.kind];
     return (d.cook === t.variant && (i.state === cookFrom(i.kind) || i.state === 'cooked')) || (d.toast === t.variant && i.state === 'raw');
   }
-  ovenTimes(t: Tile): [number, number] { return (t.item?.t === 'ing' && KINDS[t.item.kind].times) || [6, 9]; }
+  ovenTimes(t: Tile): [number, number] {
+    const [cook, burn] = (t.item?.t === 'ing' && KINDS[t.item.kind].times) || [6, 9];
+    return [cook, burn * this.diff.burn];
+  }
+  /** the most sit-in orders waiting at once on this difficulty */
+  get maxTickets() { return Math.max(2, this.shift.maxTickets + this.diff.tickets); }
+  /** coins this shift puts in the tip jar (hard pays a little extra) */
+  get jarCoins() { return Math.round(this.coins * this.diff.jar); }
   /** Is what is in this oven in its golden window right now? (a shake has no golden window) */
   perfectNow(t: Tile) {
     if (t.type !== 'oven' || t.variant === 'shake' || t.item?.t !== 'ing' || t.item.state !== 'cooked' || t.fire > 0) return false;
@@ -759,7 +781,7 @@ export class Game {
   }
 
   /** the first shifts of a job: no fires and no telling-off for a missed order */
-  get calm() { return this.shift.n <= CALM_UNTIL; }
+  get calm() { return this.diff.calm ?? this.shift.n <= CALM_UNTIL; }
   starsFor(coins = this.coins) { return this.shift.stars.filter(s => coins >= s).length; }
   /** progress 0..1 of the work on a tile, for the little bars */
   progress(t: Tile): number {

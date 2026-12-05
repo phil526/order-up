@@ -5,13 +5,13 @@ import { ICONS, LOGO_ORDERUP } from './ui/icons';
 import { XBOX, claimController } from './platform';
 import { Input, type Device } from './input';
 import { GameAudio } from './audio/audio';
-import { Game, type GameEvent, type PlayerInput } from './sim';
+import { Game, LEVELS, type GameEvent, type Level, type PlayerInput } from './sim';
 import { Bot, Helper } from './bot';
 import { MouseDriver } from './mouse';
 import { View, FRIENDS, PLAYER_COLORS, samLook, type Look } from './render/view';
 import { CHALLENGES, KEY_ICON, KINDS, ingIcon, RECIPES, REGULARS, SHIFTS, UPGRADES, GW, challengeText, LAYOUTS, LEVEL, setLayout, parseTile, JOB, RESTAURANTS, setRestaurant, type Restaurant } from './level';
 
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 const params = new URLSearchParams(location.search);
 
 // ------------------------------------------------------------------ page
@@ -57,6 +57,8 @@ interface Save {
   badges: Record<string, boolean[][]>; hearts: number[]; jobs: string[]; job: string;
   /** touch screens: a fixed see-through D-pad instead of the floating joystick */
   dpad?: boolean;
+  /** easy, normal or hard (main menu) */
+  level?: Level;
 }
 function loadSave(): Save {
   const s: Save = { best: {}, gender: 'M', seen: false, jar: 0, upgrades: [], badges: {}, hearts: REGULARS.map(() => 1), jobs: ['sublime'], job: 'sublime' };
@@ -119,6 +121,8 @@ let devShift = 0;
 /** the chefs you can play as: Sam (a young man or woman), Jo, Alex and Priya */
 const CHEFS: Look[] = [samLook('M'), samLook('F'), ...FRIENDS];
 const chefName = (l: Look) => l.name === 'Sam' ? `Sam (${l.gender === 'M' ? 'boy' : 'girl'})` : l.name;
+const LEVEL_IDS = Object.keys(LEVELS) as Level[];
+function myLevel(): Level { return save.level && LEVELS[save.level] ? save.level : 'normal'; }
 function myLook(): Look { return CHEFS[(save.chef ?? (save.gender === 'F' ? 1 : 0)) % CHEFS.length]; }
 /** you first, then the other chefs as friends or helpers (never a second Sam) */
 function looks(): Look[] { const me = myLook(); return [me, ...CHEFS.filter(l => l !== me && !(me.name === 'Sam' && l.name === 'Sam'))]; }
@@ -128,7 +132,7 @@ let alone = false;
 const mouse = new MouseDriver();
 function newKitchen(shift: number, n: number, isDemo: boolean) {
   const solo = !isDemo && n === 1 && (alone || !save.helpers);
-  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts, alone: solo, helpers: save.helpers });
+  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts, alone: solo, helpers: save.helpers, level: myLevel() });
   app.classList.toggle('alone', solo);
   mouse.clear(); view.hover = null;
   demo = isDemo;
@@ -187,16 +191,17 @@ function showTitle() {
 
 function showMenu(sel = 0) {
   mode = 'menu';
-  setScreen(`<img class="logo" style="width:min(50vw,330px)" src="${LOGO_ORDERUP}" alt="ORDER UP!">
-    <div class="menu">
+  setScreen(`<img class="logo mlogo" src="${LOGO_ORDERUP}" alt="ORDER UP!">
+    <div class="menu main">
       <button class="btn" data-i="0">Start a shift</button>
       <button class="btn" data-i="1">${JOB.boss}'s shop <small>${save.jar} coins</small></button>
       <button class="btn" data-i="2">Chef: ${chefName(myLook())} <small>◀ ▶</small></button>
-      <button class="btn" data-i="3">How to play</button>
-      <div class="pair"><button class="btn" data-i="4">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
-      <button class="btn" data-i="5">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
-      ${input.touchDevice ? `<button class="btn" data-i="6">${moveLabel()} <small>◀ ▶</small></button>` : ''}
-      <button class="btn small" data-i="7">Developer mode</button>
+      <button class="btn" data-i="3" title="${LEVELS[myLevel()].blurb}">Difficulty: ${LEVELS[myLevel()].name} <small>◀ ▶</small></button>
+      <button class="btn" data-i="4">How to play</button>
+      <div class="pair"><button class="btn" data-i="5">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
+      <button class="btn" data-i="6">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
+      ${input.touchDevice ? `<button class="btn" data-i="7">${moveLabel()} <small>◀ ▶</small></button>` : ''}
+      <button class="btn small" data-i="8">Developer mode</button>
     </div>`);
   bindMenu(sel);
   const pick = (d: number) => {
@@ -208,12 +213,17 @@ function showMenu(sel = 0) {
   const flip = () => pick(1);
   item(0, () => showHowPlay());
   item(1, () => showShop(0, () => showMenu(1)));
-  item(7, () => showDev());
-  if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(6); }; item(6, tog, { left: tog, right: tog }); }
+  const level = (d: number) => {
+    save.level = LEVEL_IDS[(LEVEL_IDS.indexOf(myLevel()) + d + LEVEL_IDS.length) % LEVEL_IDS.length]; store();
+    showMenu(3);
+  };
+  item(8, () => showDev());
+  if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(7); }; item(7, tog, { left: tog, right: tog }); }
   item(2, flip, { left: () => pick(-1), right: () => pick(1) });
-  item(3, () => showHowTo());
-  item(4, () => { audio.setMusic(!audio.musicOn); showMenu(4); });
-  item(5, () => { audio.setSfx(!audio.sfxOn); showMenu(5); });
+  item(3, () => level(1), { left: () => level(-1), right: () => level(1) });
+  item(4, () => showHowTo());
+  item(5, () => { audio.setMusic(!audio.musicOn); showMenu(5); });
+  item(6, () => { audio.setSfx(!audio.sfxOn); showMenu(6); });
   paintSel();
   backAct = () => showTitle();
 }
@@ -255,7 +265,7 @@ function leaveDev() {
   devPlay = false;
   setRestaurant(save.job);
   if (!demo || LEVEL.id !== game.layout) newKitchen(0, 1, true);
-  showMenu(6);
+  showMenu(8);
 }
 function showDev(sel = 0) {
   mode = 'dev';
@@ -327,9 +337,9 @@ function showHowTo() {
     <p class="credit" style="font-size:12px;opacity:.75">Sound effects include "Cute &amp; Cozy UI SFX" by Case Portman Audio.</p>
     <button class="btn" data-i="0" style="margin:8px auto 0">Got it</button></div>`);
   bindMenu();
-  item(0, () => showMenu(3));
+  item(0, () => showMenu(4));
   paintSel();
-  backAct = () => showMenu(3);
+  backAct = () => showMenu(4);
 }
 
 // --- Lyle's shop: upgrades bought with the coins in the tip jar
@@ -487,7 +497,7 @@ function startShift(i: number) {
     <div class="recipes">${s.recipes.map(r => { const R = RECIPES[r]; return `<div class="recipe"><i class="sub" style="${icon(R.icon)}"></i><span>${R.name}</span>${R.items.map(k => `<i style="${icon(KEY_ICON[k])}"></i>`).join('')}</div>`; }).join('')}</div>
     ${i === 0 && !save.seen ? `<div class="keys">${keysFor(dev).slice(0, 4).map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` : ''}
     <div class="chall"><b>${JOB.boss}'s challenges</b>${CHALLENGES[i].map((c, k) => `<span class="${badgesOf()[i]?.[k] ? 'won' : ''}"><i></i>${challengeText(c)}</span>`).join('')}</div>
-    <p style="font-size:15px">Stars at ${s.stars.join(' · ')} coins</p>
+    <p style="font-size:15px">Stars at ${s.stars.join(' · ')} coins${devPlay ? '' : ` · ${LEVELS[myLevel()].name}`}</p>
     <button class="btn" data-i="0" style="margin:6px auto 0">Let's cook!</button></div>`);
   bindMenu();
   item(0, () => countdown());
@@ -589,7 +599,7 @@ function showResults() {
   });
   if (!botPlayers.length && !devPlay) {
     bestOf()[i] = best;
-    save.jar += coins;
+    save.jar += game.jarCoins;
     const bd = badgesOf();
     if (!bd[i]) bd[i] = [false, false, false];
     game.challengeDone.forEach((d, k) => { if (d) bd[i][k] = true; });
@@ -608,7 +618,7 @@ function showResults() {
     ${newBest && coins > 0 ? '<div style="color:var(--orange);font-weight:700">New best!</div>' : ''}
     <div class="stats"><span>Orders served</span><b>${game.served}</b><span>Orders missed</span><b>${game.missed}</b><span>Tips</span><b>${game.tips}</b><span>Best tip streak</span><b>x${game.bestCombo}</b>${game.fires ? `<span>Fires</span><b>${game.fires}</b>` : ''}</div>
     <div class="chall res">${game.challenges.map((c, k) => `<span class="${game.challengeDone[k] ? 'won' : 'lost'}"><i></i>${challengeText(c)}${newBadges[k] ? ' <em>NEW!</em>' : ''}</span>`).join('')}</div>
-    <div class="jarline"><span><i style="${icon('coin')}"></i>+${coins} to the tip jar (${save.jar})</span>${moods.join('')}</div>
+    <div class="jarline"><span><i style="${icon('coin')}"></i>+${game.jarCoins} to the tip jar${game.jarCoins > coins ? ' (hard +25%)' : ''} (${save.jar})</span>${moods.join('')}</div>
     <p class="quote">${JOB.quotes[stars]}</p>
     <div class="row">${offerNow ? '<button class="btn offer" data-i="0">Job offers!</button>' : next ? '<button class="btn" data-i="0">Next shift</button>' : ''}<button class="btn" data-i="1">Try again</button><button class="btn" data-i="2">Shop</button><button class="btn" data-i="3">Shifts</button></div></div>`, 'results');
   bindMenu(next ? 0 : 1);
