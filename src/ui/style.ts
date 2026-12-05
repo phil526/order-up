@@ -247,6 +247,13 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
 /* ---------------------------------------------------------------- main menu pairs, solo/co-op, developer mode */
 .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.logo.mlogo { width: min(44vw, 290px); }
+/* phones on their side: the main menu goes into two columns under a smaller logo so it all fits */
+@media (max-height: 560px) {
+  .logo.mlogo { width: min(22vw, 165px); }
+  .menu.main { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: min(94vw, 660px); }
+  .menu.main > :first-child { grid-column: 1 / -1; }
+}
 .btn.small { font-size: 16px; padding: 6px 18px 9px; opacity: .9; }
 .minimap { display: grid; gap: 1px; justify-content: center; margin: 6px auto; padding: 3px; background: #7a8a7e; border-radius: 6px; width: max-content; }
 .minimap i { width: var(--px); height: var(--px); border-radius: 2px; font-style: normal; font-size: calc(var(--px) * .6); font-weight: 700; color: #2b3a2f; display: grid; place-items: center; line-height: 1; }

@@ -7,6 +7,8 @@ A co-op cooking game for young chefs. Work your way up from Sub-Lime Sandwich Co
 The playable page is `docs/index.html`, a single file built with `npm run build` (copy `dist/index.html` to `docs/`).
 It works with a keyboard, a touch screen, or a controller, including in Edge on Xbox.
 
+Difficulty (main menu): **Easy** has patient customers, fewer orders and no fires; **Normal** is the game as designed; **Hard** has impatient customers, more orders, faster burning and fires from the first shift, and pays 25% more into the tip jar. The numbers live in `LEVELS` in `src/sim.ts`.
+
 ## Building
 
 ```
