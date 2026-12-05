@@ -1,9 +1,11 @@
-// Sound effects and music, all worked out in the browser (nothing recorded yet).
-// Effects are rendered once into buffers with the PALAX/DEAD AIR recipe kit (palaxdsp), and the
-// music is a short looping kitchen tune rendered the same way, so it starts instantly on any device.
+// Sound effects and music. Recorded cozy effects (Higgsfield, recorded.ts; Case Portman, cozy.ts) and
+// music loops (Higgsfield, music/<name>.mp3 beside the page) replace the made-up stand-ins below as soon
+// as they are decoded. The stand-ins are rendered with the PALAX/DEAD AIR recipe kit (palaxdsp), so the
+// game still has sound if a recording is missing; the menu tick and chime are always made in code.
 import { type Buf, SR, amp, clang, decay, fade, filt, fm, grains, mix, noise, norm, osc, pluck, rng, slide, hump, secs } from './palaxdsp';
 import { CHIME_LEVEL, menuChime, menuTick } from './chimes';
 import { COZY } from './cozy';
+import { REC } from './recorded';
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 const done = (x: Buf, peak = 0.8, tail = 0.02) => fade(norm(filt(x, 'hp', 30), peak), 0.001, tail);
@@ -108,6 +110,15 @@ function makeMusic(kind: 'play' | 'menu'): Buf {
   return norm(out.slice(0, n), kind === 'play' ? 0.55 : 0.45);
 }
 
+/** start and end (seconds) of the sound in a decoded song, past the encoder's silent padding */
+function trimEnds(buf: AudioBuffer): [number, number] {
+  const d = buf.getChannelData(0), n = d.length, lim = Math.min(8192, n >> 2);
+  let a = 0, b = n;
+  while (a < lim && Math.abs(d[a]) < 1e-4) a++;
+  while (b > n - lim && Math.abs(d[b - 1]) < 1e-4) b--;
+  return [a / buf.sampleRate, b / buf.sampleRate];
+}
+
 function silentWav(): string {
   const n = 2000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
   const put = (at: number, text: string) => { for (let i = 0; i < text.length; i++) b[at + i] = text.charCodeAt(i); };
@@ -131,7 +142,9 @@ export class GameAudio {
   private raw: Record<string, Buf> | null = null;
   private music: Record<string, AudioBuffer> = {};
   private musicSrc: AudioBufferSourceNode | null = null;
-  private musicKind: 'play' | 'menu' | null = null;
+  private musicKind: string | null = null;
+  /** recorded music loops, fetched from music/<name>.mp3 beside the page (too big to build in) */
+  private songs: Record<string, AudioBuffer | 'loading' | 'missing'> = {};
   private last: Record<string, number> = {};
   musicOn = true; sfxOn = true;
   private silent: HTMLAudioElement | null = null;
@@ -154,7 +167,7 @@ export class GameAudio {
       this.raw = this.raw || makeSfx();
       for (const [k, b] of Object.entries(this.raw)) this.bufs[k] = this.toBuffer(b);
       // recorded cozy sounds replace their made-up stand-ins as soon as they are decoded
-      for (const [k, url] of Object.entries(COZY)) {
+      for (const [k, url] of Object.entries({ ...REC, ...COZY })) {
         const bin = atob(url.slice(url.indexOf(',') + 1)), u8 = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
         const ok = (ab: AudioBuffer) => { this.bufs[k] = ab; };
@@ -167,6 +180,7 @@ export class GameAudio {
     }
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     if (this.musicKind && !this.musicSrc) this.playMusic(this.musicKind);
+    this.preloadMusic(['menu', 'sublime', 'rocket', 'hen']);
   }
 
   private toBuffer(b: Buf): AudioBuffer {
@@ -190,17 +204,51 @@ export class GameAudio {
     src.start();
   }
 
-  playMusic(kind: 'play' | 'menu' | null, rate = 1) {
+  /** kind: 'menu', a restaurant id ('sublime', 'rocket', 'hen') or null for silence */
+  playMusic(kind: string | null, rate = 1) {
     if (kind === this.musicKind && this.musicSrc) { this.musicSrc.playbackRate.value = rate; return; }
-    this.musicKind = kind;
+    this.musicKind = kind; this.musicRate = rate;
     const ctx = this.ctx;
     if (this.musicSrc) { try { this.musicSrc.stop(ctx ? ctx.currentTime + 0.05 : 0); } catch { /* ignore */ } this.musicSrc = null; }
     if (!ctx || !kind) return;
-    if (!this.music[kind]) this.music[kind] = this.toBuffer(makeMusic(kind));
-    const src = ctx.createBufferSource(); src.buffer = this.music[kind]; src.loop = true; src.playbackRate.value = rate;
-    src.connect(this.musicBus); src.start();
+    const song = this.songs[kind];
+    if (song === undefined) { this.fetchSong(kind); return; }   // starts when it arrives
+    if (song === 'loading') return;
+    let buf: AudioBuffer;
+    if (song === 'missing') {
+      const k = kind === 'menu' ? 'menu' : 'play';
+      buf = this.music[k] ??= this.toBuffer(makeMusic(k));
+    } else buf = song;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = rate;
+    if (song !== 'missing') {
+      // mp3 adds a little silence at both ends; loop only the music so there's no gap
+      const [a, b] = trimEnds(buf); src.loopStart = a; src.loopEnd = b;
+      src.connect(this.musicBus); src.start(0, a);
+    } else { src.connect(this.musicBus); src.start(); }
     this.musicSrc = src;
   }
+  private musicRate = 1;
+
+  private fetchSong(kind: string) {
+    const ctx = this.ctx; if (!ctx || this.songs[kind]) return;
+    // a page opened straight from disk can't fetch files beside it: use the made-up tune
+    if (location.protocol === 'file:') { this.songs[kind] = 'missing'; if (this.musicKind === kind && !this.musicSrc) this.playMusic(kind, this.musicRate); return; }
+    this.songs[kind] = 'loading';
+    const fail = () => { this.songs[kind] = 'missing'; if (this.musicKind === kind && !this.musicSrc) this.playMusic(kind, this.musicRate); };
+    const timer = setTimeout(fail, 8000);   // a slow line falls back to the made-up tune
+    fetch(`music/${kind}.mp3`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+      .then(ab => new Promise<AudioBuffer>((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }))
+      .then(buf => {
+        clearTimeout(timer);
+        if (this.songs[kind] !== 'loading') return;   // already gave up on it
+        this.songs[kind] = buf;
+        if (this.musicKind === kind && !this.musicSrc) this.playMusic(kind, this.musicRate);
+      })
+      .catch(() => { clearTimeout(timer); if (this.songs[kind] === 'loading') fail(); });
+  }
+
+  /** start downloading the music before it is needed */
+  preloadMusic(kinds: string[]) { for (const k of kinds) if (this.ctx && this.songs[k] === undefined) this.fetchSong(k); }
 
   setMusic(on: boolean) { this.musicOn = on; if (this.musicBus) this.musicBus.gain.value = on ? 0.55 : 0; this.save(); }
   setSfx(on: boolean) { this.sfxOn = on; if (this.sfxBus) this.sfxBus.gain.value = on ? 1 : 0; this.save(); }
