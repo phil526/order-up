@@ -50,6 +50,10 @@ for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedo
  */
 interface Save {
   best: Record<string, number[]>; gender: 'M' | 'F'; seen: boolean; jar: number; upgrades: string[];
+  /** helper chefs hired in the shop (0-4); they cook with you when you play solo */
+  helpers?: number;
+  /** which chef you play as (CHEFS index) */
+  chef?: number;
   badges: Record<string, boolean[][]>; hearts: number[]; jobs: string[]; job: string;
   /** touch screens: a fixed see-through D-pad instead of the floating joystick */
   dpad?: boolean;
@@ -63,6 +67,8 @@ function loadSave(): Save {
     if (Array.isArray(raw.badges)) raw.badges = { sublime: raw.badges };
     Object.assign(s, raw);
   } catch { /* storage blocked */ }
+  // saves from before helpers were sold already had one helper for free: keep it
+  if (s.helpers == null) s.helpers = s.seen || Object.values(s.best).some(b => b.some(x => x > 0)) ? 1 : 0;
   if (!s.jobs?.length) s.jobs = ['sublime'];
   if (!s.jobs.includes(s.job)) s.job = 'sublime';
   if (params.has('all')) s.jobs = RESTAURANTS.map(r => r.id);
@@ -110,21 +116,30 @@ let hintT = 0;
 let devPlay = false;          // a shift played from Developer mode: nothing is saved
 let devShift = 0;
 
-function looks(): Look[] { return [samLook(save.gender), ...FRIENDS]; }
+/** the chefs you can play as: Sam (a young man or woman), Jo, Alex and Priya */
+const CHEFS: Look[] = [samLook('M'), samLook('F'), ...FRIENDS];
+const chefName = (l: Look) => l.name === 'Sam' ? `Sam (${l.gender === 'M' ? 'boy' : 'girl'})` : l.name;
+function myLook(): Look { return CHEFS[(save.chef ?? (save.gender === 'F' ? 1 : 0)) % CHEFS.length]; }
+/** you first, then the other chefs as friends or helpers (never a second Sam) */
+function looks(): Look[] { const me = myLook(); return [me, ...CHEFS.filter(l => l !== me && !(me.name === 'Sam' && l.name === 'Sam'))]; }
 
 /** solo with no helper chef (chosen on the "How are you cooking?" screen) */
 let alone = false;
 const mouse = new MouseDriver();
 function newKitchen(shift: number, n: number, isDemo: boolean) {
-  const solo = !isDemo && alone && n === 1;
-  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts, alone: solo });
+  const solo = !isDemo && n === 1 && (alone || !save.helpers);
+  game = new Game(shift, n, isDemo ? 7 : Math.floor(Math.random() * 1e6), isDemo ? {} : { upgrades: save.upgrades, hearts: save.hearts, alone: solo, helpers: save.helpers });
   app.classList.toggle('alone', solo);
   mouse.clear(); view.hover = null;
   demo = isDemo;
   view.build(game);
   const L = looks();
   game.chefs.forEach((_, i) => view.setLook(i, L[i % L.length]));
-  if (n === 1 && !solo) { const helper = new Helper(); game.helper = (g, ch, dt) => helper.thinkFor(g, ch, dt); }
+  if (n === 1 && !solo) {
+    // one Helper brain per helper chef, so each keeps its own plan
+    const brains = new Map<number, Helper>();
+    game.helper = (g, ch, dt) => { let b = brains.get(ch.id); if (!b) { b = new Helper(); brains.set(ch.id, b); } return b.thinkFor(g, ch, dt); };
+  }
   if (isDemo) { game.started = true; demoBot = new Bot(0); }
   view.camMode = 'fit';
   buildHud();
@@ -160,11 +175,11 @@ function choose() {
 function showTitle() {
   mode = 'title';
   setScreen(`<img class="logo" src="${LOGO_ORDERUP}" alt="ORDER UP!">
-    <div class="tag">Sam's first kitchen job. Ten restaurants. One very long ladder.</div>
+    <div class="tag">${myLook().name}'s first kitchen job. Ten restaurants. One very long ladder.</div>
     <div class="press" data-press>${input.touchDevice ? 'TAP TO START' : XBOX ? 'PRESS A' : 'PRESS SPACE, ENTER OR A'}</div>
     ${XBOX ? '<div class="note" data-xnote>Controller moving a pointer? Hold the Menu button and choose "Use game controls".</div>' : ''}
     <div class="note">v${VERSION} · Now working at: ${JOB.name} · UI sounds by Case Portman Audio</div>`, 'title');
-  view.setTitle(true, [samLook(save.gender), FRIENDS[0]]);
+  view.setTitle(true, looks().slice(0, 2));
   screens.querySelector('[data-press]')!.addEventListener('click', () => { audio.play('chime'); showMenu(); });
   screens.querySelector('.screen')!.addEventListener('click', e => { if (mode === 'title' && e.target === e.currentTarget) { audio.play('chime'); showMenu(); } });
   audio.playMusic('menu');
@@ -172,12 +187,11 @@ function showTitle() {
 
 function showMenu(sel = 0) {
   mode = 'menu';
-  const g = save.gender === 'M' ? 'young man' : 'young woman';
   setScreen(`<img class="logo" style="width:min(50vw,330px)" src="${LOGO_ORDERUP}" alt="ORDER UP!">
     <div class="menu">
       <button class="btn" data-i="0">Start a shift</button>
       <button class="btn" data-i="1">${JOB.boss}'s shop <small>${save.jar} coins</small></button>
-      <button class="btn" data-i="2">Sam: ${g} <small>◀ ▶</small></button>
+      <button class="btn" data-i="2">Chef: ${chefName(myLook())} <small>◀ ▶</small></button>
       <button class="btn" data-i="3">How to play</button>
       <div class="pair"><button class="btn" data-i="4">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
       <button class="btn" data-i="5">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
@@ -185,12 +199,18 @@ function showMenu(sel = 0) {
       <button class="btn small" data-i="7">Developer mode</button>
     </div>`);
   bindMenu(sel);
-  const flip = () => { save.gender = save.gender === 'M' ? 'F' : 'M'; store(); if (game) view.setLook(0, samLook(save.gender)); showMenu(2); };
+  const pick = (d: number) => {
+    const i = (CHEFS.indexOf(myLook()) + d + CHEFS.length) % CHEFS.length;
+    save.chef = i; save.gender = CHEFS[i].gender; store();
+    view.refreshTitle(looks().slice(0, 2));
+    showMenu(2);
+  };
+  const flip = () => pick(1);
   item(0, () => showHowPlay());
   item(1, () => showShop(0, () => showMenu(1)));
   item(7, () => showDev());
   if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(6); }; item(6, tog, { left: tog, right: tog }); }
-  item(2, flip, { left: flip, right: flip });
+  item(2, flip, { left: () => pick(-1), right: () => pick(1) });
   item(3, () => showHowTo());
   item(4, () => { audio.setMusic(!audio.musicOn); showMenu(4); });
   item(5, () => { audio.setSfx(!audio.sfxOn); showMenu(5); });
@@ -204,13 +224,13 @@ function showHowPlay(sel = 0) {
   const dev = input.touchDevice && !input.pads().length ? 'touch' : input.lastDevice === 'kb1' || input.lastDevice === 'kb2' ? 'kb' : input.lastDevice;
   setScreen(`<div class="panel"><h2>How are you cooking?</h2>
     <div class="cards">
-      <div class="card" data-i="0"><div class="n">SOLO + HELPER</div><h3>Me and a helper</h3><p>You and a helper chef. The helper preps, watches the oven, washes up and puts out fires. Shout HELP! when you need something.</p></div>
+      <div class="card${save.helpers ? '' : ' locked'}" data-i="0"><div class="n">SOLO + ${save.helpers || ''} HELPER${save.helpers === 1 ? '' : 'S'}</div><h3>${save.helpers ? `Me and ${save.helpers === 1 ? 'my helper' : `my ${save.helpers} helpers`}` : 'No helpers yet'}</h3><p>${save.helpers ? 'Your hired helpers prep, watch the oven, wash up and put out fires. Shout HELP! when you need something. Swap to any of them.' : `Hire helper chefs in ${JOB.boss}'s shop with your tip jar coins (up to 4).`}</p></div>
       <div class="card" data-i="1"><div class="n">SOLO</div><h3>Just me</h3><p>No helper: you run the whole kitchen on your own. Orders come in a little slower.</p></div>
       <div class="card" data-i="2"><div class="n">CO-OP</div><h3>With friends</h3><p>2 to 4 cooks on one screen: controllers, or two on one keyboard. More cooks, more customers!</p></div>
     </div>
     <button class="btn" data-i="3" style="margin:8px auto 0">Back</button></div>`);
-  bindMenu(sel);
-  item(0, () => { alone = false; players = [dev]; showShifts(); });
+  bindMenu(sel || (save.helpers ? 0 : 1));
+  item(0, () => { if (!save.helpers) { audio.play('nope'); return; } alone = false; players = [dev]; showShifts(); });
   item(1, () => { alone = true; players = [dev]; showShifts(); });
   item(2, () => { alone = false; showJoin(null, true); });
   item(3, () => showMenu());
@@ -286,7 +306,7 @@ function devWatch(i: number) {
 }
 
 function keysFor(dev: Device): [string, string][] {
-  if (dev === 'touch') return [['Left thumb', 'walk (keep going to sprint)'], ['Green button', 'tap: pick up, put down, serve'], ['Hold it', 'chop, wash plates, spray'], ['Orange button', 'dash: a quick burst of speed'], ['Blue HELP!', 'your helper chef cooks with you for a bit'], ['Tap the other chef', 'swap (playing alone)'], ['Tap the clock', 'pause']];
+  if (dev === 'touch') return [['Left thumb', 'walk (keep going to sprint)'], ['Green button', 'tap: pick up, put down, serve'], ['Hold it', 'chop, wash plates, spray'], ['Orange button', 'dash: a quick burst of speed'], ['Blue HELP!', 'your helpers cook with you for a bit'], ['Tap a helper', 'swap to them (playing alone)'], ['Tap the clock', 'pause']];
   if (dev.startsWith('pad')) return [['Left stick', 'walk (keep going to sprint)'], ['A', 'tap: pick up, put down, serve'], ['Hold A', 'chop, wash plates, spray'], ['B or LT', 'dash'], ['LB', 'HELP! (playing alone)'], ['Y or RB', 'swap chef (playing alone)'], ['Menu', 'pause']];
   if (dev === 'kb2') return [['Arrows', 'walk (keep going to sprint)'], ['Enter', 'tap: pick up, put down, serve'], ['Hold Enter', 'chop, wash plates, spray'], ['Right Shift or L', 'dash'], [';', 'HELP! (playing alone)'], [',', 'swap chef'], ['Esc', 'pause']];
   return [['WASD', 'walk (keep going to sprint)'], ['Space', 'tap: pick up, put down, serve'], ['Hold Space', 'chop, wash plates, spray'], ['Shift', 'dash'], ['Mouse', 'click to walk there or use a station, right-click to dash'], ['H', 'HELP! (playing alone)'], ['Q', 'swap chef (playing alone)'], ['Esc', 'pause']];
@@ -313,16 +333,21 @@ function showHowTo() {
 }
 
 // --- Lyle's shop: upgrades bought with the coins in the tip jar
+/** hiring helper chefs: up to 4, each one dearer than the last */
+const MAX_HELPERS = 4;
+const helperCost = () => 80 * ((save.helpers ?? 0) + 1);
 function showShop(sel = 0, back: () => void = () => showMenu(1), note = '') {
   mode = 'shop';
+  const H = UPGRADES.length;
+  const hired = save.helpers ?? 0, full = hired >= MAX_HELPERS;
   const rows = UPGRADES.map((u, i) => {
     const owned = save.upgrades.includes(u.id);
     return `<button class="btn shopitem${owned ? ' owned' : ''}" data-i="${i}"><b>${u.name}</b><small>${u.text}</small><span>${owned ? 'OWNED' : `<i style="${icon('coin')}"></i>${u.cost}`}</span></button>`;
-  }).join('');
+  }).join('') + `<button class="btn shopitem${full ? ' owned' : ''}" data-i="${H}"><b>Hire a helper <small style="display:inline">(${hired}/${MAX_HELPERS})</small></b><small>A helper chef who preps, washes up and puts out fires when you cook solo.</small><span>${full ? 'FULL TEAM' : `<i style="${icon('coin')}"></i>${helperCost()}`}</span></button>`;
   setScreen(`<div class="panel shop"><h2>${JOB.boss}'s shop</h2>
     <p class="jar"><i style="${icon('coin')}"></i> Tip jar: <b>${save.jar}</b> coins${note ? ` <em>${note}</em>` : ''}</p>
     <div class="shopgrid">${rows}</div>
-    <button class="btn" data-i="${UPGRADES.length}" style="margin:8px auto 0">Back</button></div>`);
+    <button class="btn" data-i="${H + 1}" style="margin:8px auto 0">Back</button></div>`);
   bindMenu(sel);
   UPGRADES.forEach((u, i) => item(i, () => {
     if (save.upgrades.includes(u.id)) { audio.play('nope'); return; }
@@ -331,7 +356,15 @@ function showShop(sel = 0, back: () => void = () => showMenu(1), note = '') {
     audio.play('buy');
     showShop(i, back, `${u.name} bought!`);
   }));
-  item(UPGRADES.length, back);
+  item(H, () => {
+    if (full) { audio.play('nope'); return; }
+    const cost = helperCost();
+    if (save.jar < cost) { audio.play('nope'); showShop(H, back, `Need ${cost - save.jar} more`); return; }
+    save.jar -= cost; save.helpers = hired + 1; store();
+    audio.play('buy');
+    showShop(H, back, `Helper ${hired + 1} hired!`);
+  });
+  item(H + 1, back);
   paintSel();
   backAct = back;
 }
@@ -518,9 +551,14 @@ input.onTouchPause = () => pause();
 // playing alone on a touch screen: tap the other chef to swap to them
 window.addEventListener('pointerdown', e => {
   if (mode !== 'play' || demo || players.length !== 1 || e.pointerType === 'mouse') return;
-  const other = game.chefs.find(c => c.player < 0); if (!other) return;
-  const p = view.toScreen(other.x, 0.7, other.z, app.clientWidth, app.clientHeight);
-  if (Math.hypot(p.x - e.clientX, p.y - e.clientY) < 70) input.pulseSwap();
+  let best: { id: number; d: number } | null = null;
+  for (const c of game.chefs) {
+    if (c.player >= 0) continue;
+    const p = view.toScreen(c.x, 0.7, c.z, app.clientWidth, app.clientHeight);
+    const d = Math.hypot(p.x - e.clientX, p.y - e.clientY);
+    if (d < 70 && (!best || d < best.d)) best = { id: c.id, d };
+  }
+  if (best) { game.swapTarget = best.id; input.pulseSwap(); }
 }, { capture: true });
 
 function toMenus() {
@@ -560,7 +598,7 @@ function showResults() {
   // finishing the last shift with a star brings the job offers
   const offerNow = !devPlay && !botPlayers.length && !hadOffer && offers().length > 0;
   const next = offerNow || (i + 1 < SHIFTS.length && unlocked(i + 1));
-  view.showcase(samLook(save.gender), stars);
+  view.showcase(myLook(), stars);
   view.camMode = 'results';
   setScreen(`<div class="panel">
     <div class="n" style="color:var(--orange);font-weight:700;letter-spacing:.08em">SHIFT ${SHIFTS[i].n} · ${SHIFTS[i].name.toUpperCase()}</div>

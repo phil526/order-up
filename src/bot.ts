@@ -246,16 +246,29 @@ const rank = (k: Kind) => (KINDS[k].cook ? 0 : KINDS[k].prep ? 1 : 2);
  * open orders still need); washes up; and otherwise waits in the corner out of the way.
  * Walks a little slower than a player (and never sprints), except when you shout for help.
  */
+/** what each helper chef is heading for, so several helpers (bought in the shop) share the work out */
+const CLAIMS = new WeakMap<Game, Map<number, Tile>>();
+
 export class Helper extends Bot {
   private hurry = false;
+  /** tiles another helper is already heading for */
+  private taken = new Set<Tile>();
   constructor() { super(-1); }
+  protected nearest(ch: Chef, list: Tile[]): Tile | null {
+    const mine = list.filter(t => !this.taken.has(t));
+    return super.nearest(ch, mine.length ? mine : list);
+  }
   thinkFor(g: Game, ch: Chef, dt: number): PlayerInput {
     this.cool = Math.max(0, this.cool - dt);
     const out = noInput();
+    let claims = CLAIMS.get(g); if (!claims) { claims = new Map(); CLAIMS.set(g, claims); }
+    this.taken = new Set([...claims].filter(([id]) => id !== ch.id && g.chefs.find(c => c.id === id)?.player === -1).map(([, t]) => t));
     const plan = this.helperPlan(g, ch);
+    if (plan) claims.set(ch.id, plan[0]); else claims.delete(ch.id);
     if (!plan) {
-      // wait in the corner, out of the way
-      const spot = g.tile(GW - 1, GD - 2)!;
+      // wait out of the way: each helper has its own spot along the right-hand side
+      const n = g.chefs.filter(c => c.player === -1).indexOf(ch);
+      const spot = this.waitSpot(g, Math.max(0, n));
       this.doing = 'waiting';
       if (g.target(ch) !== spot) this.steer(g, ch, spot, out);
     } else {
@@ -353,8 +366,8 @@ export class Helper extends Bot {
     if (onBoard) return [onBoard, 'use', 'chop'];
     // keep clean plates coming
     const clean = emptyPlates.length + rack.plates;
-    if (clean < 2 && sink.plates > 0) return [sink, 'use', 'wash'];
-    if (clean < 2 && ret.plates > 0) return [ret, 'grab', 'fetch dirty'];
+    if (clean < 2 && sink.plates > 0 && !this.taken.has(sink)) return [sink, 'use', 'wash'];
+    if (clean < 2 && ret.plates > 0 && !this.taken.has(ret)) return [ret, 'grab', 'fetch dirty'];
 
     // what the open orders still need, minus what is already made or on the way
     const need = new Map<Kind, number>();
@@ -397,9 +410,17 @@ export class Helper extends Bot {
       const crate = tiles.find(t => t.type === 'crate' && t.kind === k && (t.stock > 0 || t.item));
       if (crate) return [crate, 'grab', 'prep ' + k];
     }
-    // the washing up
-    if (sink.plates > 0) return [sink, 'use', 'wash'];
-    if (ret.plates > 0) return [ret, 'grab', 'fetch dirty'];
+    // the washing up (one helper at the sink at a time)
+    if (sink.plates > 0 && !this.taken.has(sink)) return [sink, 'use', 'wash'];
+    if (ret.plates > 0 && !this.taken.has(ret)) return [ret, 'grab', 'fetch dirty'];
     return null;
+  }
+  /** a free floor spot to wait on, down the right-hand side, a different one for each helper */
+  private waitSpot(g: Game, n: number): Tile {
+    const spots: Tile[] = [];
+    for (let c = GW - 1; c >= 0 && spots.length < 6; c--) for (let r = GD - 2; r >= 1 && spots.length < 6; r--) {
+      const t = g.tile(c, r); if (t && t.type === 'floor') spots.push(t);
+    }
+    return spots[n % Math.max(1, spots.length)] ?? g.tile(GW - 1, GD - 2)!;
   }
 }
