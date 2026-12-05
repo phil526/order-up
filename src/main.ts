@@ -5,13 +5,14 @@ import { ICONS, LOGO_ORDERUP } from './ui/icons';
 import { XBOX, claimController } from './platform';
 import { Input, type Device } from './input';
 import { GameAudio } from './audio/audio';
+import { tutorialStep } from './tutorial';
 import { Game, LEVELS, type GameEvent, type Level, type PlayerInput } from './sim';
 import { Bot, Helper } from './bot';
 import { MouseDriver } from './mouse';
 import { View, FRIENDS, PLAYER_COLORS, samLook, type Look } from './render/view';
 import { CHALLENGES, KEY_ICON, KINDS, ingIcon, RECIPES, REGULARS, SHIFTS, UPGRADES, GW, challengeText, LAYOUTS, LEVEL, setLayout, parseTile, JOB, RESTAURANTS, setRestaurant, type Restaurant } from './level';
 
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 const params = new URLSearchParams(location.search);
 
 // ------------------------------------------------------------------ page
@@ -57,6 +58,10 @@ interface Save {
   badges: Record<string, boolean[][]>; hearts: number[]; jobs: string[]; job: string;
   /** touch screens: a fixed see-through D-pad instead of the floating joystick */
   dpad?: boolean;
+  /** touch screens: 'stick', 'dpad' or 'tap' (newer than dpad, which it replaces) */
+  touch?: 'stick' | 'dpad' | 'tap';
+  /** the first-shift tutorial has been finished or skipped */
+  tutDone?: boolean;
   /** easy, normal or hard (main menu) */
   level?: Level;
 }
@@ -82,9 +87,16 @@ function loadSave(): Save {
 const save = loadSave();
 const store = () => { try { localStorage.setItem('orderup.save', JSON.stringify(save)); } catch { /* ignore */ } };
 /** the Touch controls setting (main menu and pause menu, touch screens only) */
-const moveLabel = () => `Touch controls: ${save.dpad ? 'D-pad' : 'Joystick'}`;
-const setDpad = (on: boolean) => { save.dpad = on; store(); input.setDpad(on); };
-input.setDpad(!!save.dpad);
+// Joystick, D-pad, or Tap (Philip 5 Dec 2026: "tap on point" for phones and iPads: tap a station to go and use it,
+// tap the floor to walk there; it drives the chef the same way the PC mouse does)
+type TouchMode = 'stick' | 'dpad' | 'tap';
+const TOUCH_MODES: TouchMode[] = ['stick', 'dpad', 'tap'];
+const TOUCH_NAMES: Record<TouchMode, string> = { stick: 'Joystick', dpad: 'D-pad', tap: 'Tap to move' };
+const touchMode = (): TouchMode => save.touch && TOUCH_MODES.includes(save.touch) ? save.touch : save.dpad ? 'dpad' : 'stick';
+const moveLabel = () => `Touch controls: ${TOUCH_NAMES[touchMode()]}`;
+const setTouch = (m: TouchMode) => { save.touch = m; save.dpad = m === 'dpad'; store(); input.setDpad(m === 'dpad'); input.setTap(m === 'tap'); };
+const cycleTouch = (d = 1) => setTouch(TOUCH_MODES[(TOUCH_MODES.indexOf(touchMode()) + d + TOUCH_MODES.length) % TOUCH_MODES.length]);
+setTouch(touchMode());
 /** this job's best coins and badges per shift */
 const bestOf = (job = JOB) => (save.best[job.id] ??= job.shifts.map(() => 0));
 const badgesOf = (job = JOB) => (save.badges[job.id] ??= job.shifts.map(() => [false, false, false]));
@@ -223,7 +235,7 @@ function showMenu(sel = 0) {
     showMenu(4);
   };
   item(9, () => showDev());
-  if (input.touchDevice) { const tog = () => { setDpad(!save.dpad); showMenu(8); }; item(8, tog, { left: tog, right: tog }); }
+  if (input.touchDevice) { const tog = (d: number) => { cycleTouch(d); showMenu(8); }; item(8, () => tog(1), { left: () => tog(-1), right: () => tog(1) }); }
   item(3, flip, { left: () => pick(-1), right: () => pick(1) });
   item(4, () => level(1), { left: () => level(-1), right: () => level(1) });
   item(5, () => showHowTo());
@@ -272,8 +284,7 @@ function showLevels(sel = 0) {
     <button class="btn" data-i="${B}" style="margin:8px auto 0">Back</button></div>`);
   bindMenu(sel);
   RESTAURANTS.forEach((r, ri) => r.shifts.forEach((_, i) => item(ri * 5 + i, () => {
-    // a job not hired yet is only visited: the save stays at the real job
-    if (JOB.id !== r.id) { if (save.jobs.includes(r.id)) switchJob(r.id); else { setRestaurant(r.id); newKitchen(0, 1, true); } }
+    visitJob(r.id);
     travel = i;
     showHowPlay();
   })));
@@ -350,7 +361,7 @@ function devWatch(i: number) {
 }
 
 function keysFor(dev: Device): [string, string][] {
-  if (dev === 'touch') return [['Left thumb', 'walk (keep going to sprint)'], ['Green button', 'tap: pick up, put down, serve'], ['Hold it', 'chop, wash plates, spray'], ['Orange button', 'dash: a quick burst of speed'], ['Blue HELP!', 'your helpers cook with you for a bit'], ['Tap a helper', 'swap to them (playing alone)'], ['Tap the clock', 'pause']];
+  if (dev === 'touch') return [touchMode() === 'tap' ? ['Tap a spot', 'walk there; tap a station to use it'] : ['Left thumb', 'walk (keep going to sprint)'], ['Green button', 'tap: pick up, put down, serve'], ['Hold it', 'chop, wash plates, spray'], ['Orange button', 'dash: a quick burst of speed'], ['Blue HELP!', 'your helpers cook with you for a bit'], ['Tap a helper', 'swap to them (playing alone)'], ['Tap the clock', 'pause']];
   if (dev.startsWith('pad')) return [['Left stick', 'walk (keep going to sprint)'], ['A', 'tap: pick up, put down, serve'], ['Hold A', 'chop, wash plates, spray'], ['B or LT', 'dash'], ['LB', 'HELP! (playing alone)'], ['Y or RB', 'swap chef (playing alone)'], ['Menu', 'pause']];
   if (dev === 'kb2') return [['Arrows', 'walk (keep going to sprint)'], ['Enter', 'tap: pick up, put down, serve'], ['Hold Enter', 'chop, wash plates, spray'], ['Right Shift or L', 'dash'], [';', 'HELP! (playing alone)'], [',', 'swap chef'], ['Esc', 'pause']];
   return [['WASD', 'walk (keep going to sprint)'], ['Space', 'tap: pick up, put down, serve'], ['Hold Space', 'chop, wash plates, spray'], ['Shift', 'dash'], ['Mouse', 'click to walk there or use a station, right-click to dash'], ['H', 'HELP! (playing alone)'], ['Q', 'swap chef (playing alone)'], ['Esc', 'pause']];
@@ -369,9 +380,10 @@ function showHowTo() {
     <div class="keys">${keysFor(dev).map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>
     <p>Up to four cooks: plug in more controllers, or share a keyboard (WASD and arrows).</p>
     <p class="credit" style="font-size:12px;opacity:.75">Sound effects include "Cute &amp; Cozy UI SFX" by Case Portman Audio.</p>
-    <button class="btn" data-i="0" style="margin:8px auto 0">Got it</button></div>`);
+    <div class="row"><button class="btn" data-i="0">Got it</button><button class="btn" data-i="1">Play the tutorial</button></div></div>`);
   bindMenu();
   item(0, () => showMenu(5));
+  item(1, () => { save.tutDone = false; store(); visitJob('sublime'); travel = 0; showHowPlay(); });
   paintSel();
   backAct = () => showMenu(5);
 }
@@ -489,6 +501,11 @@ function showShifts(sel = -1) {
   backAct = () => (players.length > 1 ? showJoin(players[0], true) : showHowPlay(0));
 }
 
+/** go to a job for one shift from Level select: a job not hired yet is only visited, the save stays at the real job */
+function visitJob(id: string) {
+  if (JOB.id === id) return;
+  if (save.jobs.includes(id)) switchJob(id); else { setRestaurant(id); newKitchen(0, 1, true); }
+}
 /** go and work somewhere else: its shifts, boss and kitchen */
 function switchJob(id: string) {
   save.job = id; store();
@@ -522,6 +539,8 @@ function startShift(i: number) {
   shiftIndex = i;
   const n = Math.max(1, botPlayers.length || players.length);
   newKitchen(i, n, false);
+  // new players get a guided first order on Sub-Lime's first shift (solo, until it is done or skipped once)
+  game.tutorial = i === 0 && JOB.id === 'sublime' && n === 1 && !botPlayers.length && !devPlay && !save.tutDone;
   mode = 'intro'; introT = 0;
   const s = SHIFTS[i];
   const dev = players[0] ?? 'kb';
@@ -585,7 +604,7 @@ function pause(quiet = false) {
   item(1, () => { hud.classList.remove('on'); startShift(shiftIndex); });
   item(2, () => { audio.setMusic(!audio.musicOn); pauseSel(2); });
   item(3, () => { audio.setSfx(!audio.sfxOn); pauseSel(3); });
-  if (input.touchDevice) item(4, () => { setDpad(!save.dpad); pauseSel(4); });
+  if (input.touchDevice) item(4, () => { cycleTouch(1); pauseSel(4); });
   item(5, () => { hud.classList.remove('on'); toMenus(); showShifts(shiftIndex); });
   paintSel();
   backAct = resume;
@@ -602,8 +621,9 @@ window.addEventListener('pointerdown', e => {
     const d = Math.hypot(p.x - e.clientX, p.y - e.clientY);
     if (d < 70 && (!best || d < best.d)) best = { id: c.id, d };
   }
-  if (best) { game.swapTarget = best.id; input.pulseSwap(); }
+  if (best) { game.swapTarget = best.id; input.pulseSwap(); swapTapAt = e.timeStamp; }
 }, { capture: true });
+let swapTapAt = -1;
 
 function toMenus() {
   touchLayer.classList.remove('play');
@@ -693,13 +713,24 @@ function toast(html: string) {
   hudToast.classList.remove('show'); void hudToast.offsetWidth; hudToast.classList.add('show');
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => hudToast.classList.remove('show'), 3200);
 }
+let hudTut!: HTMLElement, hudTutArrow!: HTMLElement;
+/** the tutorial's first order went out (or it was skipped): the clock starts */
+function finishTutorial(served: boolean) {
+  if (!game.tutorial) return;
+  game.endTutorial();
+  save.tutDone = true; store();
+  view.hover = null;
+  if (served) { showBanner('YOU DID IT!'); toast(`Now keep the orders coming. <b>The clock starts!</b>`); }
+}
 let hudCoins!: HTMLElement, hudClock!: HTMLElement, hudRing!: SVGCircleElement, hudCombo!: HTMLElement, hudHint!: HTMLElement, hudBanner!: HTMLElement, hudTickets!: HTMLElement;
 function buildHud() {
   hud.innerHTML = `<div class="tickets"></div>
     <div class="clock"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="38" fill="none" stroke="#e8dfc2" stroke-width="7"/><circle data-ring cx="42" cy="42" r="38" fill="none" stroke="#8cd12e" stroke-width="7" stroke-linecap="round" stroke-dasharray="238.8" stroke-dashoffset="0"/></svg><span>0:00</span><em>II</em></div>
     <div class="combo">TIP x2</div>
     <div class="coins"><i style="${icon('coin')}"></i><span>0</span></div>
-    <div class="hint off"></div><div class="banner"></div><div class="toast"></div>`;
+    <div class="hint off"></div><div class="banner"></div><div class="toast"></div>
+    <div class="tut off"><div class="tutcard"><b>LET'S MAKE A SUB!</b><p></p><button type="button">Skip tutorial</button></div></div>
+    <div class="tutarrow off">▼</div>`;
   hudTickets = hud.querySelector('.tickets')!;
   hudCoins = hud.querySelector('.coins')!;
   hudClock = hud.querySelector('.clock')!;
@@ -708,6 +739,8 @@ function buildHud() {
   hudHint = hud.querySelector('.hint')!;
   hudBanner = hud.querySelector('.banner')!;
   hudToast = hud.querySelector('.toast')!;
+  hudTut = hud.querySelector('.tut')!; hudTutArrow = hud.querySelector('.tutarrow')!;
+  hudTut.querySelector('button')!.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); finishTutorial(false); });
   // tap or click the clock to pause (there is no separate pause button)
   hudClock.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') pause(); });
   ticketEls.clear();
@@ -799,7 +832,8 @@ function updateHud() {
   // a short reminder of the buttons at the start of a shift
   const dev = players[0] ?? 'kb';
   const solo = players.length === 1;
-  const show = hintT < (shiftIndex === 0 ? 30 : 10);
+  const show = hintT < (shiftIndex === 0 ? 30 : 10) && !game.tutorial;
+  updateTutorial(dev);
   if (show) {
     const k = keysFor(dev === 'touch' ? 'touch' : dev);
     hudHint.textContent = k.filter(([, v]) => solo || !v.startsWith('switch')).slice(0, solo ? 5 : 4).map(([a, b]) => `${a}: ${b}`).join('   ·   ');
@@ -811,10 +845,30 @@ function updateHud() {
   if (word !== actWord) { actWord = word; actLabel.textContent = word || '·'; actBtn.classList.toggle('idle', !word); }
 }
 
+/** the tutorial bubble: what to do next, with an arrow over the station to do it at */
+function updateTutorial(dev: Device) {
+  const me = game.tutorial ? game.chefs.find(c => c.player === 0) : null;
+  const btn = dev === 'touch' ? 'the green button' : dev.startsWith('pad') ? 'A' : dev === 'kb2' ? 'Enter' : 'Space';
+  const step = me ? tutorialStep(game, me, btn) : null;
+  hudTut.classList.toggle('off', !step);
+  if (!step) { hudTutArrow.classList.add('off'); return; }
+  const p = hudTut.querySelector('p')!, b = hudTut.querySelector('b')!;
+  if (p.textContent !== step.text) p.textContent = step.text;
+  if (b.textContent !== step.title) b.textContent = step.title;
+  if (step.tile) {
+    const w = app.clientWidth, h = app.clientHeight;
+    const s = view.toScreen(step.tile.x, 1.25, step.tile.z, w, h);
+    hudTutArrow.style.left = s.x + 'px'; hudTutArrow.style.top = s.y + 'px';
+    hudTutArrow.classList.remove('off');
+    if (!mouse.busy) view.hover = step.tile;
+  } else hudTutArrow.classList.add('off');
+}
+
 // ------------------------------------------------------------------ mouse (PC)
 // Player 1 on a keyboard can also play with the mouse: click a station to go and use it (boards, the sink and
 // fires keep going until done), click the floor to walk there, right-click to dash, middle-click to swap chefs.
-const mouseOn = () => !XBOX && mode === 'play' && !demo && !botPlayers.length && (players[0] ?? '').startsWith('kb');
+const tapOn = () => mode === 'play' && !demo && !botPlayers.length && players[0] === 'touch' && touchMode() === 'tap';
+const mouseOn = () => (!XBOX && mode === 'play' && !demo && !botPlayers.length && (players[0] ?? '').startsWith('kb')) || tapOn();
 function withMouse(kb: PlayerInput, dt: number): PlayerInput {
   if (!mouseOn()) return kb;
   // the keyboard always wins: any key cancels where the mouse was taking the chef
@@ -822,6 +876,7 @@ function withMouse(kb: PlayerInput, dt: number): PlayerInput {
   const ch = game.chefs.find(c => c.player === 0);
   if (!ch) return kb;
   const m = mouse.drive(game, ch, dt);
+  if (tapOn() && !mouse.busy) view.hover = null;   // the tapped station glows until the chef gets there
   if (!m) return kb;
   return { ...m, dash: m.dash || kb.dash, swap: m.swap || kb.swap, help: kb.help };
 }
@@ -837,6 +892,14 @@ window.addEventListener('pointerdown', e => {
   else if (e.button === 1) { mouse.swapChef(); e.preventDefault(); }
 });
 window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false; });
+// Tap to move (touch): a tap on the kitchen sends the chef there; the buttons still work as usual
+window.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || !tapOn() || !overGame(e) || e.timeStamp === swapTapAt) return;
+  const hit = view.pick(e.clientX, e.clientY, game);
+  if (!hit) return;
+  mouse.click(game, hit);
+  view.hover = hit.tile && hit.tile.type !== 'floor' ? hit.tile : null;
+});
 window.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse') return;
   if (!mouseOn() || !overGame(e)) { if (view.hover) { view.hover = null; canvas.style.cursor = ''; } return; }
@@ -859,6 +922,7 @@ function handleEvents() {
       const name = SFX[ev.e];
       const pan = 'x' in ev ? (ev.x / (GW / 2)) * 0.6 : 0;
       if (name) audio.play(name, 1, 1, pan);
+      if (ev.e === 'serve' && game.tutorial) finishTutorial(true);
       if (ev.e === 'serve') { flyCoins(ev.x, ev.z, ev.coins); if (ev.combo >= 4 && game.combo >= 4 && !tipBanner) { tipBanner = true; showBanner('TIP x4!'); } if (ev.combo < 4) tipBanner = false; }
       if (ev.e === 'missed') tipBanner = false;
       if (ev.e === 'challenge') toast(`<b>BADGE!</b> ${challengeText(game.challenges[ev.i])}`);
@@ -965,6 +1029,21 @@ function resize() {
   view.resize(w, h, pr);
 }
 window.addEventListener('resize', resize);
+
+// ------------------------------------------------------------------ sideways on phones and tablets
+// Philip 5 Dec 2026: iPhone and iPad should go sideways by themselves. Safari will not let a page turn the screen,
+// so index.html covers an upright screen with a "turn it sideways" card and the shift pauses; where the browser
+// allows it (Android), the first tap goes full screen and locks the screen sideways.
+const upright = matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 1100px)');
+upright.addEventListener?.('change', () => { if (upright.matches && mode === 'play') pause(); });
+window.addEventListener('pointerdown', function lockSideways(e) {
+  if (e.pointerType === 'mouse' || XBOX) return;
+  window.removeEventListener('pointerdown', lockSideways);
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const lock = () => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
+  if (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) return;   // Safari: no lock, and full screen hides nothing useful
+  if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {}); else lock();
+});
 
 // ------------------------------------------------------------------ test hooks
 (window as any).__ou = {
