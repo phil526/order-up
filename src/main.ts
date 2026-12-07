@@ -2,7 +2,7 @@
 import { CSS } from './ui/style';
 import { skinButtons } from './ui/buttons';
 import { ICONS, LOGO_ORDERUP } from './ui/icons';
-import { XBOX, claimController } from './platform';
+import { XBOX, claimController, ARCADE, goToArcade } from './platform';
 import { Input, type Device } from './input';
 import { GameAudio } from './audio/audio';
 import { tutorialStep } from './tutorial';
@@ -222,6 +222,7 @@ function showMenu(sel = 0) {
       <button class="btn" data-i="7">Sound: ${audio.sfxOn ? 'On' : 'Off'}</button></div>
       ${input.touchDevice ? `<button class="btn" data-i="8">${moveLabel()} <small>◀ ▶</small></button>` : ''}
       <button class="btn small" data-i="9">Developer mode</button>
+      ${ARCADE ? '<button class="btn small" data-i="10">Back to arcade</button>' : ''}
     </div>`);
   bindMenu(sel);
   const pick = (d: number) => {
@@ -239,6 +240,7 @@ function showMenu(sel = 0) {
     showMenu(4);
   };
   item(9, () => showDev());
+  if (ARCADE) item(10, goToArcade);
   if (input.touchDevice) { const tog = (d: number) => { cycleTouch(d); showMenu(8); }; item(8, () => tog(1), { left: () => tog(-1), right: () => tog(1) }); }
   item(3, flip, { left: () => pick(-1), right: () => pick(1) });
   item(4, () => level(1), { left: () => level(-1), right: () => level(1) });
@@ -601,7 +603,8 @@ function pause(quiet = false) {
     <button class="btn" data-i="2">Music: ${audio.musicOn ? 'On' : 'Off'}</button>
     <button class="btn" data-i="3">Sound effects: ${audio.sfxOn ? 'On' : 'Off'}</button>
     ${input.touchDevice ? `<button class="btn" data-i="4">${moveLabel()}</button>` : ''}
-    <button class="btn" data-i="5">Leave the kitchen</button></div></div>`);
+    <button class="btn" data-i="5">Leave the kitchen</button>
+    ${ARCADE ? '<button class="btn" data-i="6">Back to arcade</button>' : ''}</div></div>`);
   bindMenu();
   const resume = () => { audio.play('unpause'); screens.innerHTML = ''; mode = 'play'; touchLayer.classList.add('play'); input.settle(players); audio.playMusic(JOB.id, game.left <= 30 ? 1.08 : 1); };
   item(0, resume);
@@ -610,6 +613,7 @@ function pause(quiet = false) {
   item(3, () => { audio.setSfx(!audio.sfxOn); pauseSel(3); });
   if (input.touchDevice) item(4, () => { cycleTouch(1); pauseSel(4); });
   item(5, () => { hud.classList.remove('on'); toMenus(); showShifts(shiftIndex); });
+  if (ARCADE) item(6, goToArcade);
   paintSel();
   backAct = resume;
 }
