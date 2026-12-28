@@ -29,4 +29,4 @@ export function claimController() {
  */
 export const ARCADE = /^(phil526\.github\.io|(www\.)?trocaderoarcade\.com)$/.test(location.hostname) || new URLSearchParams(location.search).has('arcade');
 /** Leaves for the arcade's home page, a moment after the menu chime has started. */
-export function goToArcade() { setTimeout(() => { location.href = 'https://phil526.github.io/'; }, 200); }
+export function goToArcade() { setTimeout(() => { location.href = (/trocaderoarcade\.com$/.test(location.hostname) ? location.origin + '/' : 'https://www.trocaderoarcade.com/'); }, 200); }
